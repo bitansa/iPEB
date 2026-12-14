@@ -1,15 +1,56 @@
-# Factorial study (48 cells): iPEB vs best-marginal PEB / equal-weight / PCA-1.
-# Reproduces Web Tables 1-2 (per-cell means) and the summary figures. All scores
-# go through library(iPEB): comparators via ipeb_innovations(), iPEB via ipeb().
+# Factorial study with 48 settings (cells).
 #
-# NOTE: this is the heavy simulation. With R_MC = 100 (the paper's setting) and
-# p up to 10 it can take of order an hour even in parallel. For a quick sanity
-# check set R_MC <- 20; use 100 for the reported numbers.
-# Run:  source("reproduce_factorial.R")
+# The cells combine four settings.
+#   Number of markers: 5 or 10.
+#   Correlation between markers: low, high or block.
+#   Share of markers with signal: 0.4 or 0.6.
+#   Noise model: normal, t with 5 degrees of freedom, serial correlation,
+#   or log-normal.
+#
+# Methods compared.
+#   Best single marker            the best single marker through the layer.
+#                                 It is chosen on the training data, once by
+#                                 sensitivity and once by mean lead time.
+#   Equal weights                 all innovations added with the same weight
+#   PCA-1                         first principal component of the innovations
+#   Logistic (current)            logistic regression on the current values
+#   Logistic (current + change)   also uses the change since the previous visit
+#   iPEB (sensitivity)            learned weights, sensitivity objective
+#   iPEB (lead time)              learned weights, lead-time objective
+#
+# Each method is compared with iPEB on the same simulated cohorts.
+# The script reports the mean paired difference and its 95% interval per cell.
+# iPEB is "better" in a cell if the whole interval is above zero.
+# iPEB is "worse" in a cell if the whole interval is below zero.
+#
+# The markers start to rise 12 months before diagnosis. The measures
+# SensSignal and MeanLead count only visits after that day.
+#
+# With six visits and 95% per-visit specificity, about one case in four is
+# flagged by chance alone. SensSubjCal sets the threshold for 95% per-subject
+# specificity instead, so chance detection is 5%.
+#
+# This is the long simulation. With R_MC = 100 it can take many hours.
+# Set R_MC <- 20 for a quick check.
+# Each finished cell is saved in results/ as factorial_cell_*.rds. If the run
+# is stopped, run the script again and it continues from the first unfinished
+# cell. Delete those files to start over.
+#
+# Output in results/: factorial_per_cohort.csv, factorial_summary.csv,
+# factorial_paired.csv, factorial_counts.csv, factorial_summary.png and
+# factorial_session.txt.
+# Run from this folder:  source("reproduce_factorial.R")
 
 source("sim_helpers.R")
+source("figures.R")
 
-## ---- general p-marker data generator (identical to the paper) --------------
+## ---- Data generator with p markers -----------------------------------------
+# The noise standard deviations and the marker baselines differ by marker.
+# `corr` sets the correlation between markers.
+# `spar` is the share of markers that rise in cases.
+# `misspec` changes the noise model.
+# In a case the informative markers rise over the last `W0_months` months.
+# With `irregular = TRUE` the gaps between visits are 6 or 12 months.
 simulate_p <- function(n_ctrl = 800, n_case = 200, p = 5, K = 6, dmax = 1080, dmin = 90,
                        tau = NULL, sigma = NULL, corr = "low", spar = 0.4, delta = 0.4,
                        W0_months = 12, trend_sd = 0, ar_phi = 0, misspec = "none",
@@ -58,105 +99,188 @@ simulate_p <- function(n_ctrl = 800, n_case = 200, p = 5, K = 6, dmax = 1080, dm
                    lapply((1:n_case) + n_ctrl, function(i) mk(sprintf("k%05d", i), 1))))
 }
 
-## ---- all scores on p markers, through the package --------------------------
+## ---- Scores of all methods -------------------------------------------------
+# Returns a list with one score per row of `df` for each method.
+# `marg` holds one score per single marker.
 score_all_p <- function(df, tr, markers, spec, ar1, use_slope) {
-  slope <- if (use_slope) "on" else "off"; innov <- if (ar1) "ar1" else "iid"
+  slope <- if (use_slope) "on" else "off"
+  innov <- if (ar1) "ar1" else "iid"
   p <- length(markers)
   R <- ipeb_innovations(df, markers, reference_ids = tr, id = "IDvar", case = "D",
                         time = "t", slope = slope, innovation = innov)
   ctr <- df$IDvar %in% tr & df$D == 0
+
+  # Equal weights.
   eqw <- as.numeric(R %*% rep(1, p)) / sqrt(p)
-  Rc  <- R[ctr, , drop = FALSE]; Rc <- Rc[stats::complete.cases(Rc), , drop = FALSE]
-  v   <- tryCatch(abs(prcomp(Rc, center = TRUE, scale. = FALSE)$rotation[, 1]),
-                  error = function(e) rep(1, p))
-  v   <- v / sqrt(sum(v^2)); pca1 <- as.numeric(R %*% v)
+
+  # First principal component of the training control innovations.
+  Rc <- R[ctr, , drop = FALSE]
+  Rc <- Rc[stats::complete.cases(Rc), , drop = FALSE]
+  v <- tryCatch(abs(prcomp(Rc, center = TRUE, scale. = FALSE)$rotation[, 1]),
+                error = function(e) rep(1, p))
+  v <- v / sqrt(sum(v^2))
+  pca1 <- as.numeric(R %*% v)
+
+  # iPEB under both objectives. The sensitivity fit comes first.
   train_df <- df[df$IDvar %in% tr, ]
   fit_s <- ipeb(train_df, markers, id = "IDvar", case = "D", time = "t", time_to_dx = "draw_to_dx_days",
                 objective = "sensitivity", alpha = spec, slope = slope, innovation = innov)
   fit_l <- ipeb(train_df, markers, id = "IDvar", case = "D", time = "t", time_to_dx = "draw_to_dx_days",
-                objective = "leadtime", alpha = spec, slope = slope, innovation = innov)
+                objective = "leadtime", alpha = spec, slope = slope, innovation = innov,
+                sens_floor = SENS_FLOOR)
+
+  base <- baseline_scores(df, tr, markers)
+
   list(marg = lapply(1:p, function(j) R[, j]), EqualW = eqw, PCA1 = pca1,
+       LogCurrent = base$current, LogChange = base$change,
        iPEB_sens = predict(fit_s, df), iPEB_lead = predict(fit_l, df))
 }
 
-## ---- one replicate (75/25 split) -------------------------------------------
+## ---- One simulated cohort (75/25 split) ------------------------------------
+# Returns a matrix with methods in rows and metrics in columns.
+METRICS <- c("Sens", "SensSubjCal", "SensSignal", "Lead", "MeanLead", "SpecSubj")
 run_one_p <- function(df, markers, spec, ar1, use_slope, seed) {
-  set.seed(seed); isC <- tapply(df$D, df$IDvar, max)
-  cs <- names(isC)[isC == 1]; ct <- names(isC)[isC == 0]
+  set.seed(seed)
+  isC <- tapply(df$D, df$IDvar, max)
+  cs <- names(isC)[isC == 1]
+  ct <- names(isC)[isC == 0]
   tr <- c(sample(cs, round(.75 * length(cs))), sample(ct, round(.75 * length(ct))))
-  it <- !(df$IDvar %in% tr); ctr <- df$IDvar %in% tr & df$D == 0; itr <- df$IDvar %in% tr
-  S  <- score_all_p(df, tr, markers, spec, ar1, use_slope)
-  m  <- function(s, idx, which) unname(metrics_subj(s[idx], df$D[idx], df$IDvar[idx],
-                                                    df$draw_to_dx_days[idx], s[ctr], spec)[which])
-  jS <- which.max(vapply(S$marg, function(s) m(s, itr, "SensW"), numeric(1)))
-  jL <- which.max(vapply(S$marg, function(s) m(s, itr, "LT"),    numeric(1)))
-  list(
-    sens = c(`Best-marginal PEB` = m(S$marg[[jS]], it, "SensW"), `Equal-weights` = m(S$EqualW, it, "SensW"),
-             `PCA-1` = m(S$PCA1, it, "SensW"), iPEB = m(S$iPEB_sens, it, "SensW")),
-    lead = c(`Best-marginal PEB` = m(S$marg[[jL]], it, "LT"), `Equal-weights` = m(S$EqualW, it, "LT"),
-             `PCA-1` = m(S$PCA1, it, "LT"), iPEB = m(S$iPEB_lead, it, "LT")))
+  te  <- !(df$IDvar %in% tr)
+  itr <- df$IDvar %in% tr
+  ctr <- itr & df$D == 0
+  S <- score_all_p(df, tr, markers, spec, ar1, use_slope)
+  ev <- function(s, rows) eval_test(s, df, rows, ctr, spec, ONSET)[METRICS]
+
+  # Best single marker, chosen on the training data.
+  # One choice is made for sensitivity and one for mean lead time.
+  marg_tr <- vapply(S$marg, function(s) ev(s, itr), numeric(length(METRICS)))
+  jS <- which.max(marg_tr["Sens", ])
+  jL <- which.max(marg_tr["MeanLead", ])
+
+  rbind(`Best single marker (by sensitivity)` = ev(S$marg[[jS]], te),
+        `Best single marker (by lead time)` = ev(S$marg[[jL]], te),
+        `Equal weights` = ev(S$EqualW, te),
+        `PCA-1` = ev(S$PCA1, te),
+        `Logistic (current)` = ev(S$LogCurrent, te),
+        `Logistic (current + change)` = ev(S$LogChange, te),
+        `iPEB (sensitivity)` = ev(S$iPEB_sens, te),
+        `iPEB (lead time)` = ev(S$iPEB_lead, te))
 }
 
+# Run all cohorts of one cell and stack the results.
 run_cell <- function(R, gen_args, markers, spec, ar1, use_slope) {
-  acc <- par_lapply(1:R, function(r) {
+  acc <- run_cohorts(R, function(r) {
     df <- do.call(simulate_p, c(gen_args, seed = r))
-    tryCatch(run_one_p(df, markers, spec, ar1, use_slope, seed = 100 + r), error = function(e) NULL)
+    run_one_p(df, markers, spec, ar1, use_slope, seed = 100 + r)
   })
-  acc <- acc[vapply(acc, is.list, logical(1))]
-  sensM <- sapply(acc, function(o) o$sens); leadM <- sapply(acc, function(o) o$lead)
-  list(sensMean = rowMeans(sensM, na.rm = TRUE), leadMean = rowMeans(leadM, na.rm = TRUE),
-       sensSD   = apply(sensM, 1, stats::sd, na.rm = TRUE),
-       leadSD   = apply(leadM, 1, stats::sd, na.rm = TRUE))
+  stack_runs(acc)
 }
 
-## ---- factorial grid --------------------------------------------------------
-R_MC <- 100     # paper setting (100 reps); use a small value (e.g. 20) for a quick check
-SPEC <- 0.95
+## ---- The 48 cells ----------------------------------------------------------
+R_MC       <- 100      # cohorts per cell (the paper uses 100)
+SPEC       <- 0.95     # target per-visit specificity
+SENS_FLOOR <- 0.90     # sensitivity floor of the lead-time objective
+W0_MONTHS  <- 12       # the markers start to rise 12 months before diagnosis
+ONSET      <- W0_MONTHS * 30.4375
 grid <- expand.grid(corr = c("low", "high", "block"), spar = c(0.4, 0.6),
                     misspec = c("none", "t5", "ar1", "lognormal"), stringsAsFactors = FALSE)
-rows <- c("Best-marginal PEB", "Equal-weights", "PCA-1", "iPEB")
 
-sens_cells <- list(); lead_cells <- list()
-sens_sd_cells <- list(); lead_sd_cells <- list()
+# Comparisons that are reported. Each row is: iPEB version, other method, metric.
+SENS_VS <- c("Best single marker (by sensitivity)", "Equal weights", "PCA-1",
+             "Logistic (current)", "Logistic (current + change)")
+LEAD_VS <- c("Best single marker (by lead time)", "Equal weights", "PCA-1",
+             "Logistic (current)", "Logistic (current + change)")
+comparisons <- rbind(
+  data.frame(reference = "iPEB (sensitivity)", versus = SENS_VS, metric = "Sens"),
+  data.frame(reference = "iPEB (sensitivity)", versus = SENS_VS, metric = "SensSubjCal"),
+  data.frame(reference = "iPEB (sensitivity)", versus = SENS_VS, metric = "SensSignal"),
+  data.frame(reference = "iPEB (lead time)", versus = LEAD_VS, metric = "MeanLead"),
+  data.frame(reference = "iPEB (lead time)", versus = "iPEB (sensitivity)",
+             metric = c("Sens", "SensSubjCal", "MeanLead")),
+  stringsAsFactors = FALSE)
+
+per_cohort <- list()
+summary_rows <- list()
+paired_rows <- list()
 for (P in c(5, 10)) {
   MK <- paste0("M", 1:P)
   for (i in seq_len(nrow(grid))) {
     g  <- grid[i, ]
     ga <- list(n_ctrl = 800, n_case = 200, p = P, K = 6, spar = g$spar, delta = 0.4,
-               corr = g$corr, misspec = g$misspec, W0_months = 12)
-    res <- run_cell(R_MC, ga, MK, SPEC, ar1 = (g$misspec == "ar1"), use_slope = TRUE)
+               corr = g$corr, misspec = g$misspec, W0_months = W0_MONTHS)
     tag <- sprintf("p=%d corr=%s spar=%.1f misspec=%s", P, g$corr, g$spar, g$misspec)
-    cat(sprintf("[%s]  iPEB Sens %.3f  (best-marg %.3f, eq %.3f, pca %.3f)\n",
-                tag, res$sensMean["iPEB"], res$sensMean["Best-marginal PEB"],
-                res$sensMean["Equal-weights"], res$sensMean["PCA-1"]))
-    sens_cells[[tag]] <- res$sensMean[rows]; lead_cells[[tag]] <- res$leadMean[rows]
-    sens_sd_cells[[tag]] <- res$sensSD[rows]; lead_sd_cells[[tag]] <- res$leadSD[rows]
+    # Each finished cell is saved. A restart skips the cells that are done.
+    cell_file <- out_file(sprintf("factorial_cell_%s.rds", gsub("[^A-Za-z0-9]+", "_", tag)))
+    if (file.exists(cell_file)) {
+      arr <- readRDS(cell_file)
+    } else {
+      arr <- run_cell(R_MC, ga, MK, SPEC, ar1 = (g$misspec == "ar1"), use_slope = TRUE)
+      saveRDS(arr, cell_file)
+    }
+
+    long <- as.data.frame.table(arr, responseName = "value", stringsAsFactors = FALSE)
+    per_cohort[[tag]] <- cbind(cell = tag, long)
+    summary_rows[[tag]] <- cbind(cell = tag, summarize_runs(arr))
+    pr <- do.call(rbind, lapply(seq_len(nrow(comparisons)), function(k) {
+      cmp <- comparisons[k, ]
+      ci <- paired_ci(arr[cmp$reference, cmp$metric, ] - arr[cmp$versus, cmp$metric, ])
+      data.frame(cell = tag, cmp, diff = ci[["diff"]], lower = ci[["lower"]],
+                 upper = ci[["upper"]], n = ci[["n"]], row.names = NULL)
+    }))
+    paired_rows[[tag]] <- pr
+
+    m <- apply(arr, c(1, 2), mean, na.rm = TRUE)
+    cat(sprintf("[%s] Sens: iPEB %.3f, best single %.3f, equal %.3f, PCA %.3f, logistic %.3f\n",
+                tag, m["iPEB (sensitivity)", "Sens"], m["Best single marker (by sensitivity)", "Sens"],
+                m["Equal weights", "Sens"], m["PCA-1", "Sens"], m["Logistic (current)", "Sens"]))
   }
 }
 
-sens_tab <- do.call(rbind, sens_cells); lead_tab <- do.call(rbind, lead_cells)
-sens_sd_tab <- do.call(rbind, sens_sd_cells); lead_sd_tab <- do.call(rbind, lead_sd_cells)
-write.csv(round(sens_tab, 4), "reproduce_factorial_SensW_by_cell.csv")
-write.csv(round(lead_tab, 4), "reproduce_factorial_LT_by_cell.csv")
-# Per-cell SDs across the Monte Carlo cohorts: these are the parenthesised
-# entries of Web Tables 1-2 in the supplement.
-write.csv(round(sens_sd_tab, 4), "reproduce_factorial_SensW_SD_by_cell.csv")
-write.csv(round(lead_sd_tab, 4), "reproduce_factorial_LT_SD_by_cell.csv")
+per_cohort <- do.call(rbind, per_cohort)
+smry <- do.call(rbind, summary_rows)
+paired <- do.call(rbind, paired_rows)
+utils::write.csv(per_cohort, out_file("factorial_per_cohort.csv"), row.names = FALSE)
+utils::write.csv(smry, out_file("factorial_summary.csv"), row.names = FALSE)
+utils::write.csv(paired, out_file("factorial_paired.csv"), row.names = FALSE)
 
-cat("\n=== mean Sens_W by method across all 48 cells ===\n")
-print(round(colMeans(sens_tab), 3))
-cat("Paper: iPEB 0.342 ; best-marginal 0.316 ; equal-weight 0.308 ; PCA-1 0.305\n")
-cat(sprintf("iPEB beat: best-marginal in %d/48, equal-weight in %d/48, PCA-1 in %d/48 cells\n",
-            sum(sens_tab[, "iPEB"] > sens_tab[, "Best-marginal PEB"]),
-            sum(sens_tab[, "iPEB"] > sens_tab[, "Equal-weights"]),
-            sum(sens_tab[, "iPEB"] > sens_tab[, "PCA-1"])))
-cat("Paper: 39/48, 45/48, 45/48\n")
+## ---- Count the cells where iPEB is better or worse -------------------------
+key <- unique(paired[, c("reference", "versus", "metric")])
+counts <- do.call(rbind, lapply(seq_len(nrow(key)), function(k) {
+  p <- paired[paired$reference == key$reference[k] & paired$versus == key$versus[k] &
+                paired$metric == key$metric[k], ]
+  data.frame(key[k, ], cells = nrow(p),
+             better = sum(p$lower > 0, na.rm = TRUE),
+             worse = sum(p$upper < 0, na.rm = TRUE),
+             mean_diff = mean(p$diff, na.rm = TRUE), row.names = NULL)
+}))
+cat("\nNumber of cells where the 95% interval of the paired difference is above zero (better)\n")
+cat("or below zero (worse). The difference is the reference method minus the other method.\n")
+print(counts, row.names = FALSE)
+utils::write.csv(counts, out_file("factorial_counts.csv"), row.names = FALSE)
+write_session("factorial")
 
-png("reproduce_factorial_summary.png", width = 2600, height = 2600, res = 300)
-graphics::par(mar = c(16, 5, 1.5, 1), cex.lab = 1.8, cex.axis = 1.6, cex.main = 1.7)
-m <- colMeans(sens_tab)
-bp <- barplot(m, col = c("grey65", "#60a5fa", "#a78bfa", "#db2777"), las = 2, cex.names = 1.6,
-              ylab = "Sensitivity at 95% specificity", ylim = c(0, max(m) * 1.25))
-text(bp, m, sprintf("%.3f", m), pos = 3, cex = 1.6)
-dev.off()
-cat("Wrote reproduce_factorial_summary.png and the per-cell CSVs\n")
+## ---- Mean sensitivity over all cells ---------------------------------------
+sens_mean <- tapply(smry$mean[smry$metric == "Sens"], smry$method[smry$metric == "Sens"], mean)
+cat("\nMean sensitivity over all cells\n")
+print(round(sens_mean, 3))
+
+# Check against the submitted paper. These four methods did not change.
+old_file <- "reproduce_factorial_SensW_by_cell.csv"
+if (file.exists(old_file)) {
+  old <- utils::read.csv(old_file, row.names = 1, check.names = FALSE)
+  map <- c(`Best single marker (by sensitivity)` = "Best-marginal PEB", `Equal weights` = "Equal-weights",
+           `PCA-1` = "PCA-1", `iPEB (sensitivity)` = "iPEB")
+  sens <- smry[smry$metric == "Sens", ]
+  gap <- vapply(names(map), function(m) {
+    now <- sens$mean[sens$method == m][match(rownames(old), sens$cell[sens$method == m])]
+    max(abs(round(now, 4) - old[[map[[m]]]]))
+  }, numeric(1))
+  cat("\nCheck against the submitted paper: largest difference in mean sensitivity over the cells\n")
+  print(gap)
+  cat(if (all(gap < 1e-4)) "The numbers agree.\n" else "The numbers differ. Please check.\n")
+  cat("(With fewer than 100 cohorts per cell, small differences are expected.)\n")
+}
+
+# Figure (see figures.R).
+fig_factorial(smry)
+cat("Wrote the factorial files to", OUT_DIR, "\n")

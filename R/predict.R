@@ -1,4 +1,4 @@
-# Prepare new data for scoring/evaluation using a fitted model's schema.
+# Check new data and copy the user columns to the internal names.
 .prep_newdata <- function(object, newdata, need_labels) {
   if (!is.data.frame(newdata)) stop("`newdata` must be a data.frame.", call. = FALSE)
   req <- c(object$id, object$time, object$time_to_dx, object$markers, object$covariates)
@@ -16,15 +16,15 @@
 
 #' Score new subjects with a fitted iPEB model
 #'
-#' Computes the iPEB composite score for each visit in \code{newdata} using the
-#' layer parameters and combiner weights stored in a fitted model. A subject is
-#' scored from its own trajectory against the training healthy reference; higher
-#' scores indicate stronger evidence of disease.
+#' Computes the iPEB score for each visit in \code{newdata}. The layer
+#' parameters and the weights come from the fitted model. Each subject is
+#' scored from its own visits. A higher score means stronger evidence of
+#' disease.
 #'
 #' @param object A fitted \code{"ipeb"} object from \code{\link{ipeb}}.
-#' @param newdata A data frame with the same columns used at fitting (the
-#'   selected markers, covariates, id, time, and time-to-diagnosis; the case
-#'   column is optional here).
+#' @param newdata A data frame with the columns used for fitting: the selected
+#'   markers, the covariates, the id, the time and the time to diagnosis. The
+#'   case column is not needed.
 #' @param ... Unused.
 #'
 #' @return A numeric vector of iPEB scores, one per row of \code{newdata}.

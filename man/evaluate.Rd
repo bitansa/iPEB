@@ -7,36 +7,67 @@
 \usage{
 evaluate(object, ...)
 
-\method{evaluate}{ipeb}(object, newdata, specificities = NULL, window = NULL, ...)
+\method{evaluate}{ipeb}(
+  object,
+  newdata,
+  specificities = NULL,
+  window = NULL,
+  level = c("visit", "subject"),
+  ...
+)
 }
 \arguments{
 \item{object}{A fitted \code{"ipeb"} object.}
 
 \item{...}{Passed to methods.}
 
-\item{newdata}{A data frame with the fitting schema, including the case
-indicator (needed to score sensitivity and lead time).}
+\item{newdata}{A data frame with the same columns used for fitting. It must
+include the case indicator.}
 
-\item{specificities}{Numeric vector of target specificities. Defaults to the
-specificity the model was optimized at.}
+\item{specificities}{Numeric vector of target specificities. The default is
+the specificity used for fitting.}
 
-\item{window}{Optional evaluation detection window in months. If \code{NULL}
-(default), the window used at fitting is reused; supply a value (or
-\code{Inf} for the whole trajectory) to report at a different window than
-training.}
+\item{window}{Optional detection window in months for the evaluation. The
+default \code{NULL} uses the window from fitting. Use \code{Inf} for all
+visits before diagnosis.}
+
+\item{level}{Unit of the target specificity. \code{"visit"} (default) is
+per visit. \code{"subject"} is per subject over the whole follow-up.}
 }
 \value{
-A data frame with one row per requested specificity and columns
-  \code{specificity} (target), \code{sensitivity}, \code{lead_time} (median,
-  years), \code{realized_specificity} (achieved on \code{newdata}), and
-  \code{auc} (subject-level, specificity-independent).
+A data frame with one row per requested specificity and these
+  columns:
+  \describe{
+    \item{specificity}{Target specificity at the chosen \code{level}.}
+    \item{sensitivity}{Share of cases detected.}
+    \item{lead_time}{Median lead time in years among detected cases.}
+    \item{realized_specificity}{Per-visit specificity on \code{newdata}.}
+    \item{auc}{Subject-level AUC. It does not depend on the threshold.}
+    \item{subject_specificity}{Share of control subjects in \code{newdata}
+      with no visit flagged.}
+    \item{mean_lead_all}{Mean lead time in years over all cases. A case
+      that is not detected counts as zero.}
+    \item{early_1y, early_2y}{Share of all cases detected at least one or
+      two years before diagnosis.}
+  }
+  \code{lead_time} uses detected cases only, so it describes a different
+  set of cases for each model. \code{mean_lead_all}, \code{early_1y} and
+  \code{early_2y} use all cases and can be compared directly across models.
 }
 \description{
-Computes per-patient sensitivity and median lead time with per-visit
-specificity at one or more operating points. Operating thresholds are
-calibrated on the training control visits stored in the fitted object and
-applied unchanged to \code{newdata}, so every reported number is
-out-of-sample when \code{newdata} are held-out subjects.
+Computes sensitivity, lead time and specificity at one or more operating
+points. The thresholds are set on the training controls stored in the
+fitted object and are applied unchanged to \code{newdata}. So all numbers
+are out of sample when \code{newdata} holds new subjects.
+}
+\details{
+A case counts as detected if any visit before diagnosis is above the
+threshold. With \code{level = "visit"} (default) the threshold is a quantile
+of the training control visit scores, so \code{specificity} is per visit.
+With \code{level = "subject"} the threshold is a quantile of the highest
+score of each training control subject. In that case \code{specificity} is
+the share of control subjects that are never flagged, which is the same unit
+as sensitivity. Both realized specificities are always reported.
 }
 \examples{
 data(ipeb_example)
@@ -46,6 +77,7 @@ test  <- subset(ipeb_example, split == "test")
 fit <- ipeb(train, markers = c("m1", "m2", "m3"),
             innovation = "iid", slope = "off")
 evaluate(fit, test, specificities = c(0.90, 0.95, 0.99))
+evaluate(fit, test, specificities = 0.90, level = "subject")
 }
 
 }

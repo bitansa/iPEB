@@ -1,19 +1,19 @@
 #' Launch the iPEB Shiny explorer
 #'
-#' Opens the companion Shiny application bundled with the package. The app lets
-#' you load the built-in synthetic example (or upload a long-format CSV), choose
-#' the objective, operating specificity, windowing, layer options and feature
-#' selection, then fit \code{\link{ipeb}} and view the marker weights and the
-#' held-out evaluation interactively.
+#' Opens the Shiny app that ships with the package. In the app you can load
+#' the built-in example or upload a long-format CSV file. You can then choose
+#' the objective, the specificity, the detection window, the layer options and
+#' feature selection. The app fits \code{\link{ipeb}} and shows the marker
+#' weights and the evaluation on held-out subjects.
 #'
-#' The app requires the \pkg{shiny} package (a suggested dependency); install it
-#' with \code{install.packages("shiny")} if needed. A hosted, browser-based
-#' version for users without R will be linked from the package README once deployed.
+#' The app needs the \pkg{shiny} package. Install it with
+#' \code{install.packages("shiny")}. A hosted version that runs in the browser
+#' is linked from the package README.
 #'
-#' @param ... Additional arguments passed to \code{\link[shiny]{runApp}} (for
-#'   example \code{launch.browser} or \code{port}).
+#' @param ... Additional arguments passed to \code{\link[shiny]{runApp}}, for
+#'   example \code{launch.browser} or \code{port}.
 #'
-#' @return Invisibly \code{NULL}; called for the side effect of launching the app.
+#' @return \code{NULL}, invisibly. The function is called to launch the app.
 #'
 #' @examples
 #' if (interactive()) {
@@ -29,7 +29,7 @@ run_app <- function(...) {
   }
   app_dir <- system.file("shiny-app", package = "iPEB")
   if (app_dir == "" || !file.exists(file.path(app_dir, "app.R"))) {
-    stop("Could not locate the bundled Shiny app; try reinstalling iPEB.",
+    stop("Could not find the Shiny app. Try reinstalling iPEB.",
          call. = FALSE)
   }
   shiny::runApp(app_dir, ...)

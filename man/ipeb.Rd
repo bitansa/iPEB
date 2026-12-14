@@ -12,7 +12,7 @@ ipeb(
   time = "time",
   time_to_dx = "time_to_dx",
   covariates = character(0),
-  objective = c("sensitivity", "leadtime", "combined"),
+  objective = c("sensitivity", "leadtime"),
   alpha = 0.95,
   window = Inf,
   slope = c("auto", "on", "off"),
@@ -20,7 +20,8 @@ ipeb(
   select = c("none", "backward"),
   n_markers = NULL,
   validation_frac = 0.25,
-  seed = NULL
+  seed = NULL,
+  sens_floor = 0.9
 )
 }
 \arguments{
@@ -29,58 +30,70 @@ ipeb(
 \item{markers}{Character vector of biomarker column names.}
 
 \item{id, case, time, time_to_dx}{Column names for the subject identifier, the
-case indicator (1 = case, 0 = control), the visit time, and each visit's
-time before diagnosis (in days; used to measure lead time).}
+case indicator (1 = case, 0 = control), the visit time, and the number of
+days from the visit to diagnosis. The last one is used for lead time.}
 
-\item{covariates}{Character vector of covariate column names to adjust for
-(default none).}
+\item{covariates}{Character vector of covariate column names to adjust for.
+The default is no covariates.}
 
-\item{objective}{Clinical objective: \code{"sensitivity"} (default),
-\code{"leadtime"}, or \code{"combined"}. Each fixes an internal penalty
-profile rather than requiring manual tuning.}
+\item{objective}{Clinical objective. \code{"sensitivity"} (default) detects
+as many cases as possible at the chosen specificity. It uses closed-form
+weights. \code{"leadtime"} detects cases as early as possible. It
+maximizes the mean lead time over all cases, where a case that is not
+detected counts as zero. Sensitivity must stay at or above
+\code{sens_floor} times the sensitivity of the closed-form weights on the
+training data.}
 
-\item{alpha}{Operating specificity at which the combiner is optimized
-(default \code{0.95}).}
+\item{alpha}{Per-visit specificity at which the weights are optimized. The
+default is \code{0.95}.}
 
-\item{window}{Optional detection window in months restricting the objective
-to a fixed pre-diagnostic horizon. The default, \code{Inf}, uses the whole
-pre-diagnostic trajectory (no window).}
+\item{window}{Optional detection window in months. Only visits inside this
+window before diagnosis count as detections. The default, \code{Inf}, uses
+all visits before diagnosis.}
 
-\item{slope}{Random-slope layer: \code{"auto"} (default; on when subjects
-have enough visits), \code{"on"}, or \code{"off"}.}
+\item{slope}{Random slope in the layer. \code{"auto"} (default) turns it on
+when the median number of visits per subject is at least five.
+\code{"on"} and \code{"off"} force the choice.}
 
-\item{innovation}{Residual model: \code{"auto"} (default) or \code{"ar1"}
-use gap-scaled AR(1)/OU innovations; \code{"iid"} uses independent
-innovations.}
+\item{innovation}{Residual model. \code{"auto"} (default) and \code{"ar1"}
+use residuals that are correlated over time (AR(1)/OU), with weaker
+correlation for longer gaps. \code{"iid"} uses independent residuals.}
 
-\item{select}{Feature selection by objective-driven backward elimination:
-\code{"none"} (default) or \code{"backward"}.}
+\item{select}{Feature selection. \code{"none"} (default) keeps all markers.
+\code{"backward"} drops markers one at a time, guided by the objective.}
 
-\item{n_markers}{Optional target panel size when \code{select} is not
-\code{"none"}.}
+\item{n_markers}{Optional number of markers to keep when \code{select} is
+not \code{"none"}.}
 
-\item{validation_frac}{Fraction of training subjects held out as an internal
-validation slice to choose the combiner variant and drive selection
-(default \code{0.25}).}
+\item{validation_frac}{Fraction of training subjects held out as a
+validation part. It is used to select markers and to choose between the
+scalar and the multivariate variant. The variant with the better
+validation value of the objective is kept. The default is \code{0.25}.}
 
-\item{seed}{Optional single number. `ipeb()` draws an internal validation
-split of the training subjects (and, when `select` is not `"none"`, uses
-it for feature selection), so repeated calls on identical data can return
-slightly different weights. Supplying `seed` fixes that draw and makes a
-fit exactly reproducible; the default `NULL` leaves the RNG untouched.}
+\item{seed}{Optional single number. \code{ipeb()} draws a random validation
+split, so two calls on the same data can give slightly different weights.
+A \code{seed} makes the fit reproducible. The default \code{NULL} does not
+set a seed.}
+
+\item{sens_floor}{Used only when \code{objective = "leadtime"}. It is the
+fraction of the sensitivity-objective sensitivity that the lead-time
+weights must keep on the training data. The default is \code{0.90}. A
+value of \code{1} allows no loss of sensitivity. A value of \code{0}
+removes the constraint. The constraint holds on the training data and is
+not guaranteed on new data.}
 }
 \value{
-An object of class \code{"ipeb"}: a list with the fitted weights,
-  selected markers, chosen variant, layer parameters, and the training
-  control scores used to calibrate operating thresholds.
+An object of class \code{"ipeb"}. It is a list with the fitted
+  weights, the selected markers, the chosen variant, the layer parameters,
+  and the training control scores that set the thresholds.
 }
 \description{
-Fits the iPEB model on longitudinal biomarker data: a time-gap-aware
-standardization layer, optional covariate adjustment, objective-driven
-multi-marker weighting, optional feature selection, and an automatically
-chosen scalar or multivariate combiner. The returned object can score and
-evaluate new subjects with \code{\link{predict.ipeb}} and
-\code{\link{evaluate}}.
+Fits the iPEB model on longitudinal biomarker data. The model standardizes
+each visit against the subject's own history, taking the time between
+visits into account. It then combines the markers into one score with
+weights chosen for a clinical objective. Covariate adjustment and feature
+selection are optional. The fitted object can score and evaluate new
+subjects with \code{\link{predict.ipeb}} and \code{\link{evaluate}}.
 }
 \examples{
 data(ipeb_example)

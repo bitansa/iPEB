@@ -1,75 +1,79 @@
-# Scenario 1 (marker heterogeneity): sensitivity / AUC. Reproduces the S1 row of
-# the paper's mechanism-simulation table (PEB vs iPEB) and the mean-ROC figure.
+# Scenario 1: cases differ in which marker rises.
+#
+# Each case rises in only one of two markers, so a fixed panel misses cases.
+# iPEB uses the sensitivity objective.
+#
+# Methods compared.
+#   Logistic (current)            logistic regression on the current values
+#   Logistic (current + change)   also uses the change since the previous visit
+#   PEB                           a fixed logistic panel through the PEB layer
+#   iPEB                          learned weights, sensitivity objective
+#
+# Output in results/: S1_per_cohort.csv, S1_summary.csv, S1_paired.csv,
+# S1_mean_ROC.csv, S1_ROC.png and S1_session.txt.
 # Run from this folder:  source("reproduce_S1.R")
 
 source("sim_helpers.R")
+source("figures.R")
 
-gen  <- list(n_ctrl = 600, n_case = 200, K = 8, dmax = 1080, dmin = 90,
-             hi_base_frac = 0.20, hi_base_shift = 8,
-             pA = 0.60, delta1 = 6, delta2 = 6, leadA = 365, leadB = 365)
-R      <- 200        # Monte-Carlo cohorts (reduce for a quick check)
-SPEC   <- 0.95
-SLOPE  <- "on"       # >= 5 visits here -> random slope; AR(1)/OU off (no serial correlation)
-INNOV  <- "iid"
+gen   <- GEN_S1    # scenario settings (see sim_helpers.R)
+ONSET <- ONSET_S1  # the markers start to rise 365 days before diagnosis
+R     <- 200       # number of simulated cohorts (use fewer for a quick check)
+SPEC  <- 0.95      # target per-visit specificity
+SLOPE <- "on"      # 8 visits per subject, so the random slope is on
+INNOV <- "iid"     # no serial correlation in this scenario
 
 one_cohort <- function(r) {
   df  <- do.call(simulate_cohort, c(gen, seed = r))
   tr  <- split_ids(df, train_frac = 0.7, seed = 100 + r)
   te  <- !(df$IDvar %in% tr)
   ctr <- df$IDvar %in% tr & df$D == 0
+  ev  <- function(s) eval_test(s, df, te, ctr, SPEC, ONSET)
 
-  # PEB: the fixed logistic composite scored through the time-gap-aware layer.
+  # PEB: the fixed panel scored through the layer.
   peb <- ipeb_innovations(df, markers = "composite", reference_ids = tr,
                           id = "IDvar", case = "D", time = "t",
                           slope = SLOPE, innovation = INNOV)[, 1]
-  peb_row <- eval_score(peb[te], df$D[te], df$IDvar[te], df$draw_to_dx_days[te], peb[ctr], SPEC)
 
-  # iPEB: learned combination of the M1/M2 innovations (sensitivity objective).
+  # iPEB: learned weights for M1 and M2.
   fit <- ipeb(df[df$IDvar %in% tr, ], markers = c("M1", "M2"),
               id = "IDvar", case = "D", time = "t", time_to_dx = "draw_to_dx_days",
               objective = "sensitivity", alpha = SPEC, slope = SLOPE, innovation = INNOV)
-  ip  <- predict(fit, df[te, ])
-  ipeb_row <- eval_score(ip, df$D[te], df$IDvar[te], df$draw_to_dx_days[te],
-                         fit$train_ctrl_scores, SPEC)
+  ip <- predict(fit, df)
 
-  list(tab = rbind(PEB = peb_row, iPEB = ipeb_row),
+  # The two simple comparison methods.
+  base <- baseline_scores(df, tr, c("M1", "M2"))
+
+  list(tab = rbind(`Logistic (current)` = ev(base$current),
+                   `Logistic (current + change)` = ev(base$change),
+                   PEB = ev(peb),
+                   iPEB = ev(ip)),
        roc_peb = roc_curve(peb[te], df$D[te], df$IDvar[te]),
-       roc_ipeb = roc_curve(ip, df$D[te], df$IDvar[te]))
+       roc_ipeb = roc_curve(ip[te], df$D[te], df$IDvar[te]))
 }
 
-acc <- par_lapply(seq_len(R), function(r) tryCatch(one_cohort(r), error = function(e) NULL))
-acc <- acc[!vapply(acc, is.null, logical(1))]
+acc <- run_cohorts(R, one_cohort)
+arr <- stack_runs(lapply(acc, `[[`, "tab"))
 
-arr   <- simplify2array(lapply(acc, `[[`, "tab"))
-means <- apply(arr, c(1, 2), mean, na.rm = TRUE)
-sds   <- apply(arr, c(1, 2), sd,   na.rm = TRUE)
+cat(sprintf("\nScenario 1: mean (sd) over %d cohorts\n", length(acc)))
+print_summary(arr, c("AUC", "Sens", "Lead", "SensSignal", "SpecVisit", "SpecSubj", "SensSubjCal"))
 
-cat(sprintf("\nScenario 1 (marker heterogeneity): mean (sd) over %d cohorts\n", length(acc)))
-print(matrix(sprintf("%.3f (%.3f)", means, sds), nrow(means), dimnames = dimnames(means)), quote = FALSE)
-cat("\nPaper (Table 1): PEB 0.972 / 0.829 / 0.633 ; iPEB 0.984 / 0.923 / 0.621  (AUC / Sens / Lead)\n")
+res <- write_results(arr, "S1", ref = "iPEB")
+cat("\nPaired differences, iPEB minus each method, with 95% intervals\n")
+print_paired(res$paired, c("AUC", "Sens", "SensSignal", "SensSubjCal"))
+write_session("S1")
 
-# Persist the exact mean (sd) numbers behind the S1 rows of Table 1, mirroring the
-# CSVs written for S3, S4, and the factorial, so the table is fully reproducible.
-s1_summary <- data.frame(
-  method    = rownames(means),
-  AUC_mean  = means[, "AUC"],   AUC_sd  = sds[, "AUC"],
-  Sens_mean = means[, "SensW"], Sens_sd = sds[, "SensW"],
-  Lead_mean = means[, "LT"],    Lead_sd = sds[, "LT"],
-  row.names = NULL)
-utils::write.csv(s1_summary, "reproduce_S1_means.csv", row.names = FALSE)
-cat("Wrote reproduce_S1_means.csv\n")
+# Check against the submitted paper. PEB and iPEB did not change.
+compare_with_submitted(arr, "reproduce_S1_means.csv", c(PEB = "PEB", iPEB = "iPEB"))
 
-# Mean test ROC (PEB vs iPEB) with AUCs -- reproduces Web Figure 1.
-g   <- seq(0, 1, 0.02)
-mpb <- Reduce(`+`, lapply(acc, `[[`, "roc_peb"))  / length(acc)
-mip <- Reduce(`+`, lapply(acc, `[[`, "roc_ipeb")) / length(acc)
-png("reproduce_S1_ROC.png", width = 2400, height = 2000, res = 300)
-graphics::par(mar = c(5, 5, 3, 1), cex.lab = 1.8, cex.axis = 1.6, cex.main = 1.7)
-plot(g, mip, type = "l", lwd = 3, col = "#db2777", xlab = "1 - specificity",
-     ylab = "Sensitivity", main = "Simulation 1: mean ROC")
-lines(g, mpb, lwd = 3, col = "#2563eb"); abline(0, 1, lty = 3, col = "grey60")
-legend("bottomright", bty = "n", lwd = 3, cex = 1.6, col = c("#2563eb", "#db2777"),
-       legend = sprintf("%-5s AUC %.3f", c("PEB", "iPEB"),
-                        c(auc_trap(g, mpb), auc_trap(g, mip))))
-dev.off()
-cat("Wrote reproduce_S1_ROC.png\n")
+# Mean test ROC curve of PEB and iPEB. It is saved so that the figure can be
+# redrawn with make_figures.R.
+g <- seq(0, 1, 0.02)
+roc <- data.frame(fpr = g,
+                  PEB = Reduce(`+`, lapply(acc, `[[`, "roc_peb")) / length(acc),
+                  iPEB = Reduce(`+`, lapply(acc, `[[`, "roc_ipeb")) / length(acc))
+utils::write.csv(roc, out_file("S1_mean_ROC.csv"), row.names = FALSE)
+
+# Figure (see figures.R).
+fig_S1_roc(roc)
+cat("Wrote the S1 files to", OUT_DIR, "\n")

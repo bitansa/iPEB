@@ -26,3 +26,15 @@ test_that("evaluate rejects invalid specificities", {
               innovation = "iid", slope = "off")
   expect_error(evaluate(fit, te, specificities = 1.2), "between 0 and 1")
 })
+
+test_that("the removed combined objective gives an informative error", {
+  data(ipeb_example)
+  expect_error(ipeb(ipeb_example, markers = "m1", objective = "combined"),
+               "removed")
+})
+
+test_that("sens_floor outside [0, 1] is rejected", {
+  data(ipeb_example)
+  expect_error(ipeb(ipeb_example, markers = "m1", objective = "leadtime",
+                    sens_floor = 1.2), "sens_floor")
+})

@@ -1,7 +1,7 @@
 # Generates the synthetic longitudinal example dataset shipped with the package.
 # Run from the package root:  source("data-raw/make_example.R")
-# It writes data/ipeb_example.rda. The data are entirely simulated; no real
-# patient data are used (PLCO data are controlled-access via NCI CDAS).
+# It writes data/ipeb_example.rda. All values are simulated. No real
+# patient data are used.
 
 set.seed(20260101)
 
@@ -24,7 +24,8 @@ make_subject <- function(idx, is_case) {
   Y <- sweep(eps, 2, b0, "+")
 
   if (is_case) {
-    # m1 rises from ~2 years out, m2 rises late (~6 months); m3 uninformative
+    # m1 rises from about 2 years before diagnosis.
+    # m2 rises in the last 6 months. m3 has no signal.
     ramp1 <- pmax(0, (730 - ttd) / 730) * 5.0
     ramp2 <- pmax(0, (180 - ttd) / 180) * 6.0
     Y[, 1] <- Y[, 1] + ramp1
@@ -39,7 +40,8 @@ for (i in seq_len(n_ctrl)) recs[[i]] <- make_subject(i, FALSE)
 for (i in seq_len(n_case)) recs[[n_ctrl + i]] <- make_subject(n_ctrl + i, TRUE)
 ipeb_example <- do.call(rbind, recs)
 
-# Deterministic train/test split (~70/30) by subject.
+# Split the subjects about 70/30 into train and test.
+# The seed above fixes the split.
 ids <- unique(ipeb_example$id)
 train_ids <- sample(ids, round(0.70 * length(ids)))
 ipeb_example$split <- ifelse(ipeb_example$id %in% train_ids, "train", "test")

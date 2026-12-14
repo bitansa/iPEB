@@ -9,17 +9,17 @@ vignette: >
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-set.seed(1)   # ipeb() draws an internal validation split; fix it for a reproducible vignette
+set.seed(1)   # ipeb() draws a random validation split. The seed fixes it.
 ```
 
 ## Overview
 
 `iPEB` (improved Parametric Empirical Bayes) analyses longitudinal biomarker
-data for early-detection screening. It combines a *time-gap-aware*
-standardization layer with *objective-driven* multi-marker weighting: each
-subject's history is modelled so that prediction uncertainty grows with the gap
-between visits, and marker weights are learned to optimize a clinical objective
-you choose rather than opaque tuning parameters.
+data for early-detection screening. It has two main parts. The first is a
+*time-gap-aware* standardization layer. Each subject's history is modelled so
+that prediction uncertainty grows with the gap between visits. The second is
+*objective-driven* multi-marker weighting. The marker weights are learned for
+a clinical objective that you choose.
 
 ```{r}
 library(iPEB)
@@ -40,9 +40,9 @@ test  <- subset(ipeb_example, split == "test")
 ## Fitting a model
 
 `ipeb()` fits on the training data. Here we optimize sensitivity at 95%
-specificity. (We use i.i.d. innovations and no random slope purely to keep this
-vignette fast; the defaults `innovation = "auto"` and `slope = "auto"` choose
-gap-aware AR(1)/OU innovations and a slope when the data support them.)
+specificity. We use i.i.d. innovations and no random slope to keep this
+vignette fast. The defaults `innovation = "auto"` and `slope = "auto"` choose
+gap-aware AR(1)/OU innovations and a slope when the data support them.
 
 ```{r}
 fit <- ipeb(train, markers = c("m1", "m2", "m3"),
@@ -70,7 +70,10 @@ evaluate(fit, test, specificities = c(0.90, 0.95, 0.99))
 ## Changing the objective
 
 The same markers can be optimized for a different clinical goal. The lead-time
-objective rewards earlier detection while retaining sensitivity:
+objective looks for weights that flag cases earlier. It maximizes the mean lead
+time over all cases, counting an undetected case as zero, while keeping
+sensitivity on the training data at or above `sens_floor` (default 0.90) times
+the sensitivity of the sensitivity-objective weights:
 
 ```{r}
 fit_lt <- ipeb(train, markers = c("m1", "m2", "m3"),
@@ -103,9 +106,15 @@ res$evaluation
 
 ## Notes
 
-* Sensitivity and lead time are per patient over the whole pre-diagnostic
-  trajectory; a subject is detected if *any* pre-diagnostic visit crosses the
-  threshold. A `window` (in months) may be supplied to restrict the objective to
-  a fixed horizon, but the default uses the whole trajectory.
+* Sensitivity and lead time are per patient. A case is detected if *any*
+  visit before diagnosis is above the threshold. A `window` (in months) can
+  limit detection to a fixed time before diagnosis. The default uses all
+  visits before diagnosis.
 * Specificity is per visit and is calibrated on the training controls, so the
-  threshold set at fitting is applied unchanged to new data.
+  threshold set at fitting is applied unchanged to new data. `evaluate()` also
+  reports `subject_specificity`, the share of control subjects with no visit
+  flagged, and `evaluate(level = "subject")` calibrates the threshold on that
+  scale, so that sensitivity and specificity share the same unit.
+* `lead_time` is the median lead among detected cases, so it describes a
+  different set of cases for each model. `mean_lead_all`, `early_1y`, and
+  `early_2y` use all cases as the denominator and can be compared directly.

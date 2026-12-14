@@ -1,7 +1,6 @@
-# Companion Shiny app for the iPEB package.
-# Launched via iPEB::run_app(), or directly with
-#   shiny::runApp(system.file("shiny-app", package = "iPEB"))
-# Requires the 'shiny' package (a Suggested dependency of iPEB).
+# Shiny app for the iPEB package.
+# Start it with iPEB::run_app().
+# It needs the 'shiny' package.
 
 library(shiny)
 library(iPEB)
@@ -20,21 +19,24 @@ ui <- fluidPage(
       uiOutput("marker_ui"),
       uiOutput("cov_ui"),
       selectInput("objective", "Objective",
-        c("Sensitivity" = "sensitivity", "Lead time" = "leadtime",
-          "Combined" = "combined")),
+        c("Sensitivity" = "sensitivity", "Lead time" = "leadtime")),
+      conditionalPanel("input.objective == 'leadtime'",
+        sliderInput("sens_floor",
+          "Sensitivity floor (fraction of sensitivity-objective sensitivity)",
+          0, 1, 0.90, 0.05)),
       sliderInput("alpha", "Operating specificity (alpha, for fitting)",
         0.5, 0.99, 0.95, 0.01),
-      numericInput("window_train", "Training window (months; blank = whole trajectory)",
+      numericInput("window_train", "Training window in months (blank = all visits)",
         value = NA, min = 1),
       selectInput("slope", "Random slope", c("auto", "on", "off")),
       selectInput("innovation", "Innovations", c("auto", "ar1", "iid")),
       selectInput("select", "Feature selection", c("none", "backward")),
       conditionalPanel("input.select != 'none'",
-        numericInput("n_markers", "Target panel size (blank = prune by gate)",
+        numericInput("n_markers", "Number of markers to keep (blank = drop markers while the score does not fall)",
           value = NA, min = 1)),
       textInput("specs", "Evaluation specificities (comma-separated)",
         "0.90, 0.95, 0.99"),
-      numericInput("window_eval", "Evaluation window (months; blank = same as training)",
+      numericInput("window_eval", "Evaluation window in months (blank = same as training)",
         value = NA, min = 1),
       actionButton("run", "Fit and evaluate", class = "btn-primary")
     ),
@@ -48,6 +50,7 @@ ui <- fluidPage(
 
 server <- function(input, output, session) {
 
+  # The data in use: the bundled example or an uploaded CSV file.
   raw <- reactive({
     if (input$source == "example") {
       data("ipeb_example", package = "iPEB", envir = environment())
@@ -58,6 +61,7 @@ server <- function(input, output, session) {
     }
   })
 
+  # Drop-down menus for the id, case, time and time-to-diagnosis columns.
   output$col_ui <- renderUI({
     cols <- names(raw()); req(cols)
     pick <- function(id, label, guess)
@@ -70,6 +74,7 @@ server <- function(input, output, session) {
     )
   })
 
+  # Check boxes for the markers. Numeric columns are offered.
   output$marker_ui <- renderUI({
     cols <- names(raw()); req(cols)
     used <- c(input$id, input$case, input$time, input$ttd, "split")
@@ -79,6 +84,7 @@ server <- function(input, output, session) {
                        selected = head(numeric_guess, 6))
   })
 
+  # Check boxes for optional covariates.
   output$cov_ui <- renderUI({
     cols <- names(raw()); req(cols)
     used <- c(input$id, input$case, input$time, input$ttd, "split", input$markers)
@@ -86,6 +92,9 @@ server <- function(input, output, session) {
                        choices = setdiff(cols, used), selected = character(0))
   })
 
+  # Fit the model and evaluate it when the button is pressed.
+  # If the data have a `split` column it is used.
+  # Otherwise 70% of the subjects are drawn at random for training.
   fit_res <- eventReactive(input$run, {
     df <- raw()
     validate(need(length(input$markers) >= 1, "Select at least one marker."))
@@ -107,6 +116,7 @@ server <- function(input, output, session) {
                 time = input$time, time_to_dx = input$ttd,
                 covariates = if (is.null(input$covariates)) character(0) else input$covariates,
                 objective = input$objective, alpha = input$alpha, window = wtr,
+                sens_floor = if (is.null(input$sens_floor)) 0.90 else input$sens_floor,
                 slope = input$slope, innovation = input$innovation,
                 select = input$select, n_markers = nm)
     list(fit = fit, eval = evaluate(fit, te, specificities = specs, window = wev))

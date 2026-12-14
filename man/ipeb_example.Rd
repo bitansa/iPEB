@@ -22,11 +22,10 @@ Simulated by \code{data-raw/make_example.R}.
 ipeb_example
 }
 \description{
-A small, entirely simulated longitudinal cohort used to illustrate the
-package. Each subject contributes several irregularly spaced visits with
-three biomarkers. In cases, marker \code{m1} rises from roughly two years
-before diagnosis and \code{m2} rises late (a few months before), while
-\code{m3} is uninformative; controls have no pre-diagnostic rise. No real
-patient data are used.
+A small simulated longitudinal cohort used to illustrate the package. Each
+subject has several visits at uneven times and three biomarkers. In cases,
+marker \code{m1} rises from about two years before diagnosis and marker
+\code{m2} rises a few months before diagnosis. Marker \code{m3} carries no
+signal. Controls have no rise. No real patient data are used.
 }
 \keyword{datasets}

@@ -1,18 +1,24 @@
-# Time-gap-aware PEB layer: covariate adjustment and innovation standardization.
-# All functions here are internal. They are split into a "fit" stage (estimate
-# parameters from healthy training controls) and an "apply" stage (score any
-# subject's trajectory), so that a fitted model can score genuinely new data.
+# The PEB layer. All functions here are internal.
+#
+# The layer does two things.
+#   1. It adjusts each marker for covariates.
+#   2. It standardizes each visit against the subject's own earlier visits.
+#      The result is called an innovation.
+#
+# Each part has a "fit" function and an "apply" function.
+# The fit function estimates parameters from control visits.
+# The apply function scores any subject, so new data can be scored later.
 
-# Small Moore-Penrose pseudo-inverse (avoids a hard dependency on MASS).
+# Pseudo-inverse of a matrix. Used when a matrix cannot be inverted.
 .ginv <- function(X) {
   s <- svd(X)
   d <- ifelse(s$d > 1e-10 * max(s$d), 1 / s$d, 0)
   s$v %*% (d * t(s$u))
 }
 
-# --- Covariate adjustment (manuscript eq. 2 term x_it' beta_j) ---------------
-# Fit one linear model per marker on the healthy fit controls; store the model
-# and the healthy grand mean so the same adjustment can be applied to new data.
+# --- Covariate adjustment ----------------------------------------------------
+# Fit one linear model per marker on the control visits.
+# Keep the model and the control mean so new data get the same adjustment.
 .cov_fit <- function(dat, fit_ids, marker_cols, cov_cols) {
   cov_cols <- intersect(cov_cols, names(dat))
   if (length(cov_cols) == 0L) return(NULL)
@@ -28,14 +34,30 @@
   if (length(models) == 0L) NULL else models
 }
 
-# Apply stored covariate models to (new) data.
+# Apply the stored covariate models to data.
+# If a value cannot be adjusted, the original value is kept.
+# This happens when a covariate is missing.
+# It also happens when a factor covariate has a level that was not seen
+# when the model was fitted. Only the rows with that level are affected.
 .cov_apply <- function(dat, cov_models) {
   if (is.null(cov_models)) return(dat)
   for (m in names(cov_models)) {
     cm <- cov_models[[m]]
     if (is.null(cm)) next
-    pred <- tryCatch(as.numeric(stats::predict(cm$model, newdata = dat)),
-                     error = function(e) rep(NA_real_, nrow(dat)))
+
+    # Rows whose factor levels were all seen at fitting.
+    ok <- rep(TRUE, nrow(dat))
+    xl <- cm$model$xlevels
+    for (v in names(xl)) {
+      if (v %in% names(dat)) ok <- ok & (as.character(dat[[v]]) %in% xl[[v]])
+    }
+
+    pred <- rep(NA_real_, nrow(dat))
+    if (any(ok)) {
+      pred[ok] <- tryCatch(
+        as.numeric(stats::predict(cm$model, newdata = dat[ok, , drop = FALSE])),
+        error = function(e) rep(NA_real_, sum(ok)))
+    }
     adj <- dat[[m]] - pred + cm$gm
     bad <- !is.finite(adj)
     adj[bad] <- dat[[m]][bad]
@@ -44,10 +66,13 @@
   dat
 }
 
-# --- Univariate innovation layer (one marker) --------------------------------
-# Fit: random intercept [+ optional slope on the time index] with AR(1)/OU
-# residuals, estimated from healthy fit controls. Returns the parameters needed
-# to score any subject by sequential one-step prediction.
+# --- Scalar layer (one marker at a time) -------------------------------------
+# Fit a mixed model for one marker on the control visits.
+# The model has a random intercept and an optional random slope.
+# With `ar1 = TRUE` the residuals are correlated over time (AR(1)/OU).
+# The correlation gets weaker as the gap between visits gets longer.
+# If a model fails to fit, a simpler model is tried.
+# Returns the parameters needed to score any subject.
 .uni_fit <- function(dat, fit_ids, col, time_col = "t", h_col = "t",
                      use_slope = FALSE, ar1 = TRUE) {
   d <- data.frame(ipy = dat[[col]], ipt = dat[[time_col]], iph = dat[[h_col]],
@@ -75,7 +100,8 @@
                   error = function(e) NULL)
   }
 
-  if (is.null(m)) {                         # moment fallback
+  if (is.null(m)) {
+    # No model could be fitted. Use the plain mean and variance.
     mu <- mean(fc$ipy, na.rm = TRUE); sigma2 <- stats::var(fc$ipy, na.rm = TRUE)
     D <- matrix(0, 1, 1); phi <- 0; slope <- FALSE
   } else {
@@ -95,8 +121,9 @@
   list(mu = mu, sigma2 = sigma2, D = D, phi = phi, slope = slope, hbar = hbar)
 }
 
-# Apply: sequential one-step innovation R_ijt = (e_j - conditional mean) /
-# sqrt(prediction variance) for one subject's trajectory of a single marker.
+# Score one subject for one marker.
+# Each visit is predicted from the subject's earlier visits.
+# The innovation is (value - prediction) / (prediction standard deviation).
 .uni_score_subject <- function(y, tt, h, p) {
   o <- order(tt)
   y <- y[o]; tt <- tt[o]; hh <- h[o] - p$hbar
@@ -120,7 +147,7 @@
   out <- rep(NA_real_, k); out[o] <- R; out
 }
 
-# Score every subject/row of `dat` for one marker using fitted parameters `p`.
+# Score every row of `dat` for one marker with fitted parameters `p`.
 .uni_apply_marker <- function(dat, p, col, time_col = "t", h_col = "t") {
   R <- rep(NA_real_, nrow(dat))
   for (id in unique(dat$IDvar)) {
@@ -131,10 +158,13 @@
   R
 }
 
-# --- Multivariate whitened innovation layer ----------------------------------
-# Joint AR(1)/OU model on the marker vector; one-step predictive covariance
-# whitened by its inverse square root. Estimation (.mv_fit) and per-subject
-# whitening (.mv_whiten_subject) are already separable.
+# --- Multivariate layer (all markers together) -------------------------------
+# The markers are modelled jointly.
+# Each visit is predicted from the subject's earlier visits of all markers.
+# The prediction errors are then rescaled to be uncorrelated with variance one.
+# `.mv_fit` estimates the parameters from control visits.
+# `.mv_whiten_subject` scores one subject.
+# `.mv_apply` scores every row of `dat`.
 .mv_fit <- function(Y, ids, tt, ar1 = TRUE) {
   p <- ncol(Y); mu <- colMeans(Y, na.rm = TRUE)
   sm <- t(sapply(split(seq_len(nrow(Y)), ids),

@@ -17,12 +17,12 @@ ipeb_innovations(
 )
 }
 \arguments{
-\item{data}{A long-format data frame, one row per subject-visit.}
+\item{data}{A long-format data frame with one row per subject-visit.}
 
 \item{markers}{Character vector of biomarker column names to standardize.}
 
-\item{reference_ids}{Optional vector of subject ids whose healthy (control)
-visits define the reference for estimating the layer. Defaults to all
+\item{reference_ids}{Optional vector of subject ids. The control visits of
+these subjects are used to estimate the layer. The default is all
 subjects in \code{data}.}
 
 \item{id, case, time}{Column names for the subject id, the case indicator
@@ -30,29 +30,30 @@ subjects in \code{data}.}
 
 \item{covariates}{Character vector of covariate columns to adjust for.}
 
-\item{slope}{Random slope: \code{"off"} (default) or \code{"on"}.}
+\item{slope}{Random slope, \code{"off"} (default) or \code{"on"}.}
 
-\item{innovation}{Residual model: \code{"iid"} (default) or \code{"ar1"} for
-gap-scaled AR(1)/OU residuals.}
+\item{innovation}{Residual model. \code{"iid"} (default) uses independent
+residuals. \code{"ar1"} uses residuals that are correlated over time
+(AR(1)/OU).}
 }
 \value{
 A numeric matrix with one row per row of \code{data} and one column
-  per marker (named by marker), containing the standardized innovations.
+  per marker. The columns are named by marker.
 }
 \description{
-Returns the innovation-standardized residuals from the iPEB layer: for each
-marker, a random intercept (and optional slope) model with autocorrelated,
-gap-scaled residuals is estimated on the healthy reference subjects, and every
-visit is scored by sequential one-step prediction (history to innovation,
-divided by its prediction standard deviation). The prediction variance grows
-with the gap since the previous visit, so the innovations are comparable
-across irregular schedules.
+Returns the standardized innovations from the iPEB layer. For each marker,
+a mixed model with a random intercept and an optional random slope is
+fitted on the control visits of the reference subjects. Each visit is then
+predicted from the subject's earlier visits. The innovation is the
+prediction error divided by its standard deviation. With
+\code{innovation = "ar1"} the prediction variance grows with the time since
+the previous visit, so innovations are comparable across uneven schedules.
 }
 \details{
-This is the layer that underlies \code{\link{ipeb}}. It is exposed so that
-history-adjusted baselines (for example, a fixed-panel PEB score, a
-single-marker PEB score, or a principal component of the innovations) can be
-built directly from the same layer.
+This is the layer used inside \code{\link{ipeb}}. It is exported so that
+other history-adjusted scores can be built from the same layer. Examples
+are a PEB score for a fixed panel, a PEB score for a single marker, or a
+principal component of the innovations.
 }
 \examples{
 data(ipeb_example)

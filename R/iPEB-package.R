@@ -1,20 +1,21 @@
 #' iPEB: Improved Parametric Empirical Bayes for Longitudinal Biomarker Analysis
 #'
-#' The iPEB package fits the improved Parametric Empirical Bayes model, which
-#' extends parametric empirical Bayes with a time-gap-aware standardization
-#' layer, covariate adjustment, and objective-driven multi-marker weighting.
+#' The iPEB package fits the improved Parametric Empirical Bayes model. The
+#' model extends parametric empirical Bayes in three ways. It takes the time
+#' between visits into account. It can adjust for covariates. It combines
+#' several markers with weights chosen for a clinical objective.
 #'
-#' The main entry point is \code{\link{ipeb}}, which fits the model on training
-#' data. Fitted objects have \code{\link{predict.ipeb}} and
-#' \code{\link{evaluate}} methods for scoring and evaluating new subjects, and
-#' \code{\link{ipeb_run}} provides a one-call fit-and-evaluate wrapper.
+#' The main function is \code{\link{ipeb}}, which fits the model on training
+#' data. Fitted objects can score new subjects with \code{\link{predict.ipeb}}
+#' and can be evaluated with \code{\link{evaluate}}. \code{\link{ipeb_run}}
+#' fits and evaluates in one call.
 #'
 #' @section Data format:
-#' Functions expect a long-format \code{data.frame} with one row per
-#' (subject, visit): a subject identifier column, a case/control indicator
-#' (1 = case, 0 = control), one column per biomarker, a visit-time column, and a
-#' column giving each visit's time before diagnosis (used to score lead time).
-#' Column names are supplied through the fitting arguments.
+#' Functions expect a long-format \code{data.frame} with one row per subject
+#' and visit. It needs a subject identifier, a case indicator (1 = case,
+#' 0 = control), one column per biomarker, a visit time, and the number of
+#' days from each visit to diagnosis. Column names are given through the
+#' function arguments.
 #'
 #' @keywords internal
 #' @importFrom nlme lme corCAR1 lmeControl fixef VarCorr getVarCov

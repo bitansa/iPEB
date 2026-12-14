@@ -19,6 +19,8 @@ Thumbs.db
 /reproducibility/simulations/*.png
 /reproducibility/simulations/*.csv
 /reproducibility/lung/synthetic_lung.csv
+/reproducibility/simulations/results/
+/reproducibility/lung/results/
 
 # shinylive export output
 _site/

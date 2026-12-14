@@ -1,95 +1,76 @@
-# Scenario 3 (longitudinal drift + serial correlation): value of the layer.
-# Reproduces the S3 rows of the mechanism table and the sensitivity figure:
-# PEB (intercept, i.i.d.), iPEB (intercept, i.i.d.), iPEB (slope + AR(1)/OU).
-# Run:  source("reproduce_S3.R")
+# Scenario 3: drift over time and serial correlation.
+#
+# Healthy subjects drift over time (random slope) and their residuals are
+# correlated between visits. A layer with only a random intercept reads this
+# drift as signal. This scenario shows the value of the full iPEB layer.
+# iPEB uses the sensitivity objective.
+#
+# Methods compared.
+#   Logistic (current)            logistic regression on the current values
+#   Logistic (current + change)   also uses the change since the previous visit
+#   PEB (intercept, i.i.d.)       fixed panel, simple layer
+#   iPEB (intercept, i.i.d.)      learned weights, simple layer
+#   iPEB (slope + OU)             learned weights, full layer
+#
+# Output in results/: S3_per_cohort.csv, S3_summary.csv, S3_paired.csv,
+# S3_sensitivity.png, S3_trajectories.png and S3_session.txt.
+# Run from this folder:  source("reproduce_S3.R")
 
 source("sim_helpers.R")
+source("figures.R")
 
-gen  <- list(n_ctrl = 600, n_case = 200, K = 8, dmax = 1080, dmin = 90,
-             mu = 10, tau = 2, sd_noise = 1, trend_sd = 1.5, ar_phi = 0.6,
-             hi_base_frac = 0.20, hi_base_shift = 8,
-             pA = 0.60, delta1 = 6, delta2 = 6, leadA = 365, leadB = 365)
-R    <- 200
-SPEC <- 0.95
-
-fit_ipeb <- function(df, tr, slope, innovation) {
-  fit <- ipeb(df[df$IDvar %in% tr, ], markers = c("M1", "M2"),
-              id = "IDvar", case = "D", time = "t", time_to_dx = "draw_to_dx_days",
-              objective = "sensitivity", alpha = SPEC, slope = slope, innovation = innovation)
-  ip <- predict(fit, df[!(df$IDvar %in% tr), ])
-  eval_score(ip, df$D[!(df$IDvar %in% tr)], df$IDvar[!(df$IDvar %in% tr)],
-             df$draw_to_dx_days[!(df$IDvar %in% tr)], fit$train_ctrl_scores, SPEC)
-}
+gen   <- GEN_S3    # scenario settings (see sim_helpers.R)
+ONSET <- ONSET_S3  # the markers start to rise 365 days before diagnosis
+R    <- 200       # number of simulated cohorts
+SPEC <- 0.95      # target per-visit specificity
 
 one_cohort <- function(r) {
   df  <- do.call(simulate_cohort, c(gen, seed = r))
   tr  <- split_ids(df, train_frac = 0.7, seed = 100 + r)
   te  <- !(df$IDvar %in% tr)
   ctr <- df$IDvar %in% tr & df$D == 0
+  ev  <- function(s) eval_test(s, df, te, ctr, SPEC, ONSET)
+  train <- df[df$IDvar %in% tr, ]
 
   peb <- ipeb_innovations(df, "composite", reference_ids = tr, id = "IDvar", case = "D",
                           time = "t", slope = "off", innovation = "iid")[, 1]
-  peb_row <- eval_score(peb[te], df$D[te], df$IDvar[te], df$draw_to_dx_days[te], peb[ctr], SPEC)
 
-  rbind(`PEB (intercept, i.i.d.)`  = peb_row,
-        `iPEB (intercept, i.i.d.)` = fit_ipeb(df, tr, "off", "iid"),
-        `iPEB (slope + OU)`        = fit_ipeb(df, tr, "on",  "ar1"))
+  fit_ipeb <- function(slope, innovation) {
+    fit <- ipeb(train, markers = c("M1", "M2"),
+                id = "IDvar", case = "D", time = "t", time_to_dx = "draw_to_dx_days",
+                objective = "sensitivity", alpha = SPEC, slope = slope, innovation = innovation)
+    predict(fit, df)
+  }
+  ip_simple <- fit_ipeb("off", "iid")
+  ip_full   <- fit_ipeb("on", "ar1")
+
+  base <- baseline_scores(df, tr, c("M1", "M2"))
+
+  rbind(`Logistic (current)` = ev(base$current),
+        `Logistic (current + change)` = ev(base$change),
+        `PEB (intercept, i.i.d.)` = ev(peb),
+        `iPEB (intercept, i.i.d.)` = ev(ip_simple),
+        `iPEB (slope + OU)` = ev(ip_full))
 }
 
-acc <- par_lapply(seq_len(R), function(r) tryCatch(one_cohort(r), error = function(e) NULL))
-acc <- acc[!vapply(acc, is.null, logical(1))]
-arr <- simplify2array(acc)
-means <- apply(arr, c(1, 2), mean, na.rm = TRUE)
-sds   <- apply(arr, c(1, 2), sd,   na.rm = TRUE)
+acc <- run_cohorts(R, one_cohort)
+arr <- stack_runs(acc)
 
-cat(sprintf("\nScenario 3 (longitudinal trend): mean (sd) over %d cohorts\n", length(acc)))
-print(matrix(sprintf("%.3f (%.3f)", means, sds), nrow(means), dimnames = dimnames(means)), quote = FALSE)
-cat("\nPaper (Table 1): 0.880/0.529/0.548 ; 0.877/0.518/0.563 ; 0.974/0.846/0.632 (AUC / Sens / Lead)\n")
+cat(sprintf("\nScenario 3: mean (sd) over %d cohorts\n", length(acc)))
+print_summary(arr, c("AUC", "Sens", "Lead", "SensSignal", "SpecVisit", "SpecSubj", "SensSubjCal"))
 
-# Persist the exact mean (sd) numbers behind the S3 rows of Table 1, mirroring the
-# CSVs written for S4 and the factorial, so the table is fully reproducible.
-s3_summary <- data.frame(
-  method    = rownames(means),
-  AUC_mean  = means[, "AUC"],   AUC_sd  = sds[, "AUC"],
-  Sens_mean = means[, "SensW"], Sens_sd = sds[, "SensW"],
-  Lead_mean = means[, "LT"],    Lead_sd = sds[, "LT"],
-  row.names = NULL)
-utils::write.csv(s3_summary, "reproduce_S3_means.csv", row.names = FALSE)
-cat("Wrote reproduce_S3_means.csv\n")
+res <- write_results(arr, "S3", ref = "iPEB (slope + OU)")
+cat("\nPaired differences, iPEB (slope + OU) minus each method, with 95% intervals\n")
+print_paired(res$paired, c("AUC", "Sens", "SensSignal", "SensSubjCal"))
+write_session("S3")
 
-png("reproduce_S3_sensitivity.png", width = 2600, height = 2100, res = 300)
-graphics::par(mar = c(7, 5, 2, 1), cex.lab = 1.8, cex.axis = 1.6, cex.main = 1.7)
-ses <- sds / sqrt(length(acc))          # Monte Carlo standard error of the mean
-bp <- barplot(means[, "SensW"], col = c("grey60", "#93c5fd", "#db2777"),
-              names.arg = rep("", nrow(means)),
-              ylab = "Sensitivity at 95% specificity",
-              ylim = c(0, max(means[, "SensW"] + ses[, "SensW"]) * 1.2))
-arrows(bp, means[, "SensW"] - ses[, "SensW"], bp, means[, "SensW"] + ses[, "SensW"],
-       angle = 90, code = 3, length = 0.06, lwd = 1.6)   # error bars: +/- 1 MC SE
-text(bp, means[, "SensW"] + ses[, "SensW"], sprintf("%.2f", means[, "SensW"]), pos = 3, cex = 1.6)
-# compact 3-line horizontal labels under each bar (upright, no overlap)
-labs <- c("PEB\nintercept\ni.i.d.", "iPEB\nintercept\ni.i.d.", "iPEB\nslope\nOU")
-text(x = bp, y = par("usr")[3] - 0.03 * diff(par("usr")[3:4]), labels = labs,
-     xpd = TRUE, adj = c(0.5, 1), cex = 1.4)
-dev.off()
-cat("Wrote reproduce_S3_sensitivity.png\n")
+# Check against the submitted paper. These three methods did not change.
+compare_with_submitted(arr, "reproduce_S3_means.csv",
+                       c(`PEB (intercept, i.i.d.)` = "PEB (intercept, i.i.d.)",
+                         `iPEB (intercept, i.i.d.)` = "iPEB (intercept, i.i.d.)",
+                         `iPEB (slope + OU)` = "iPEB (slope + OU)"))
 
-# Healthy-trajectory figure (reproduces the S3 trend panel): example healthy
-# subjects whose marker levels drift over time under the random slope + AR(1)/OU.
-dfx   <- do.call(simulate_cohort, c(gen, seed = 1))
-d2max <- max(dfx$draw_to_dx_days)
-set.seed(1); ex <- sample(unique(dfx$IDvar[dfx$D == 0]), 8)
-sub   <- dfx[dfx$IDvar %in% ex, ]
-png("reproduce_S3_trajectories.png", width = 2600, height = 2200, res = 300)
-graphics::par(mar = c(5, 5, 3, 1))
-plot(NA, xlim = c(0, d2max / 365.25), ylim = range(sub$M1),
-     xlab = "Time from first visit (years)", ylab = "Marker M1 (healthy subjects)",
-     main = "Example healthy trajectories", cex.lab = 1.8, cex.axis = 1.6, cex.main = 1.7)
-cols <- grDevices::hcl.colors(length(ex), "Dark 3")
-for (k in seq_along(ex)) {
-  s <- dfx[dfx$IDvar == ex[k], ]; o <- order(s$draw_to_dx_days, decreasing = TRUE)
-  lines((d2max - s$draw_to_dx_days[o]) / 365.25, s$M1[o], type = "b", pch = 16,
-        lwd = 1.8, col = cols[k])
-}
-dev.off()
-cat("Wrote reproduce_S3_trajectories.png\n")
+# Figures (see figures.R).
+fig_S3_sensitivity(long_table(arr))
+fig_S3_trajectories(gen)
+cat("Wrote the S3 files to", OUT_DIR, "\n")

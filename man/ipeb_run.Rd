@@ -13,7 +13,7 @@ ipeb_run(
   time = "time",
   time_to_dx = "time_to_dx",
   covariates = character(0),
-  objective = c("sensitivity", "leadtime", "combined"),
+  objective = c("sensitivity", "leadtime"),
   alpha = 0.95,
   window = Inf,
   slope = c("auto", "on", "off"),
@@ -23,68 +23,88 @@ ipeb_run(
   validation_frac = 0.25,
   specificities = NULL,
   eval_window = NULL,
-  seed = NULL
+  seed = NULL,
+  sens_floor = 0.9,
+  level = c("visit", "subject")
 )
 }
 \arguments{
 \item{train}{Training data frame.}
 
-\item{test}{Test data frame (same schema as \code{train}).}
+\item{test}{Test data frame with the same columns as \code{train}.}
 
 \item{markers}{Character vector of biomarker column names.}
 
 \item{id, case, time, time_to_dx}{Column names for the subject identifier, the
-case indicator (1 = case, 0 = control), the visit time, and each visit's
-time before diagnosis (in days; used to measure lead time).}
+case indicator (1 = case, 0 = control), the visit time, and the number of
+days from the visit to diagnosis. The last one is used for lead time.}
 
-\item{covariates}{Character vector of covariate column names to adjust for
-(default none).}
+\item{covariates}{Character vector of covariate column names to adjust for.
+The default is no covariates.}
 
-\item{objective}{Clinical objective: \code{"sensitivity"} (default),
-\code{"leadtime"}, or \code{"combined"}. Each fixes an internal penalty
-profile rather than requiring manual tuning.}
+\item{objective}{Clinical objective. \code{"sensitivity"} (default) detects
+as many cases as possible at the chosen specificity. It uses closed-form
+weights. \code{"leadtime"} detects cases as early as possible. It
+maximizes the mean lead time over all cases, where a case that is not
+detected counts as zero. Sensitivity must stay at or above
+\code{sens_floor} times the sensitivity of the closed-form weights on the
+training data.}
 
-\item{alpha}{Operating specificity at which the combiner is optimized
-(default \code{0.95}).}
+\item{alpha}{Per-visit specificity at which the weights are optimized. The
+default is \code{0.95}.}
 
-\item{window}{Optional detection window in months restricting the objective
-to a fixed pre-diagnostic horizon. The default, \code{Inf}, uses the whole
-pre-diagnostic trajectory (no window).}
+\item{window}{Optional detection window in months. Only visits inside this
+window before diagnosis count as detections. The default, \code{Inf}, uses
+all visits before diagnosis.}
 
-\item{slope}{Random-slope layer: \code{"auto"} (default; on when subjects
-have enough visits), \code{"on"}, or \code{"off"}.}
+\item{slope}{Random slope in the layer. \code{"auto"} (default) turns it on
+when the median number of visits per subject is at least five.
+\code{"on"} and \code{"off"} force the choice.}
 
-\item{innovation}{Residual model: \code{"auto"} (default) or \code{"ar1"}
-use gap-scaled AR(1)/OU innovations; \code{"iid"} uses independent
-innovations.}
+\item{innovation}{Residual model. \code{"auto"} (default) and \code{"ar1"}
+use residuals that are correlated over time (AR(1)/OU), with weaker
+correlation for longer gaps. \code{"iid"} uses independent residuals.}
 
-\item{select}{Feature selection by objective-driven backward elimination:
-\code{"none"} (default) or \code{"backward"}.}
+\item{select}{Feature selection. \code{"none"} (default) keeps all markers.
+\code{"backward"} drops markers one at a time, guided by the objective.}
 
-\item{n_markers}{Optional target panel size when \code{select} is not
-\code{"none"}.}
+\item{n_markers}{Optional number of markers to keep when \code{select} is
+not \code{"none"}.}
 
-\item{validation_frac}{Fraction of training subjects held out as an internal
-validation slice to choose the combiner variant and drive selection
-(default \code{0.25}).}
+\item{validation_frac}{Fraction of training subjects held out as a
+validation part. It is used to select markers and to choose between the
+scalar and the multivariate variant. The variant with the better
+validation value of the objective is kept. The default is \code{0.25}.}
 
-\item{specificities}{Numeric vector of target specificities for evaluation.
-Defaults to \code{alpha}.}
+\item{specificities}{Numeric vector of target specificities for the
+evaluation. The default is \code{alpha}.}
 
-\item{eval_window}{Optional evaluation detection window in months (passed to
-\code{\link{evaluate}}); \code{NULL} reuses the training window.}
+\item{eval_window}{Optional detection window in months for the evaluation.
+The default \code{NULL} uses the training window.}
 
-\item{seed}{Optional single number passed to \code{\link{ipeb}} to fix its
-internal validation split, making the fit exactly reproducible.}
+\item{seed}{Optional single number. \code{ipeb()} draws a random validation
+split, so two calls on the same data can give slightly different weights.
+A \code{seed} makes the fit reproducible. The default \code{NULL} does not
+set a seed.}
+
+\item{sens_floor}{Used only when \code{objective = "leadtime"}. It is the
+fraction of the sensitivity-objective sensitivity that the lead-time
+weights must keep on the training data. The default is \code{0.90}. A
+value of \code{1} allows no loss of sensitivity. A value of \code{0}
+removes the constraint. The constraint holds on the training data and is
+not guaranteed on new data.}
+
+\item{level}{Unit of the target specificity in the evaluation,
+\code{"visit"} (default) or \code{"subject"}. See \code{\link{evaluate}}.}
 }
 \value{
-A list with two elements: \code{fit} (the fitted \code{"ipeb"}
-  object) and \code{evaluation} (the data frame returned by
-  \code{\link{evaluate}} on \code{test}).
+A list with two elements. \code{fit} is the fitted \code{"ipeb"}
+  object. \code{evaluation} is the data frame returned by
+  \code{\link{evaluate}} on \code{test}.
 }
 \description{
-Convenience wrapper that fits \code{\link{ipeb}} on \code{train} and
-evaluates the fitted model on \code{test}.
+Fits \code{\link{ipeb}} on \code{train} and evaluates the fitted model on
+\code{test}.
 }
 \examples{
 data(ipeb_example)

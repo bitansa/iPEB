@@ -6,6 +6,10 @@ print.ipeb <- function(x, ...) {
                   if (x$ar1) "AR(1)/OU innovations" else "i.i.d. innovations")
   cat("iPEB model\n")
   cat("  Objective:          ", x$objective, "\n", sep = "")
+  if (identical(x$objective, "leadtime") && !is.null(x$sens_floor) &&
+      is.finite(x$sens_floor))
+    cat("  Sensitivity floor:  ", x$sens_floor,
+        " x sensitivity-objective sensitivity\n", sep = "")
   cat("  Combiner:           ", variant, "\n", sep = "")
   cat("  Operating spec (a): ", x$alpha, "\n", sep = "")
   cat("  Detection window:   ", win, "\n", sep = "")

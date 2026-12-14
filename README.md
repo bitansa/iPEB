@@ -11,14 +11,15 @@
 iPEB extends parametric empirical Bayes (PEB) for longitudinal biomarker
 screening with three ingredients:
 
-1. a **time-gap-aware standardization layer** — a random intercept (and optional
-   slope) with autocorrelated, gap-scaled residuals, so prediction uncertainty
-   grows with the time between visits and per-visit specificity is preserved
-   under irregular sampling;
-2. **objective-driven multi-marker weighting** — weights are learned to optimize
-   a user-selected clinical objective rather than to tune opaque penalties; and
-3. optional **covariate adjustment** and **feature selection**, with an
-   automatically chosen scalar or multivariate combiner.
+1. A **time-gap-aware standardization layer**. It has a random intercept, an
+   optional random slope, and residuals whose correlation fades with the gap
+   between visits. Prediction uncertainty grows with the time between visits,
+   so per-visit specificity is kept under uneven sampling.
+2. **Objective-driven multi-marker weighting**. The weights are learned for a
+   clinical objective that the user chooses: detect the most cases, or detect
+   cases earlier while keeping a set share of the sensitivity.
+3. Optional **covariate adjustment** and **feature selection**, with an
+   automatic choice between a scalar and a multivariate combiner.
 
 ## Try it in your browser
 
@@ -93,17 +94,33 @@ passing that composite as a single marker.
 
 | Argument | What it controls |
 |----------|------------------|
-| `objective` | `"sensitivity"`, `"leadtime"`, or `"combined"` (each fixes a penalty profile) |
+| `objective` | `"sensitivity"` (detect the most cases) or `"leadtime"` (detect cases earlier, subject to a sensitivity floor) |
+| `sens_floor` | for `"leadtime"`: fraction of the sensitivity-objective sensitivity that must be retained on the training data (default `0.90`) |
 | `alpha` | operating specificity for weight optimization |
-| `window` | optional detection window in months; default `Inf` uses the whole trajectory |
+| `window` | optional detection window in months. The default `Inf` uses all visits before diagnosis |
 | `slope` | random slope `"auto"`/`"on"`/`"off"` |
 | `innovation` | `"auto"`/`"ar1"` (gap-scaled AR(1)/OU) or `"iid"` |
 | `covariates` | columns to adjust for |
 | `select`, `n_markers` | optional feature selection to a target panel size |
 
-Sensitivity and lead time are scored per patient over the whole pre-diagnostic
-trajectory; specificity is scored per visit and calibrated on the training
-controls, then applied unchanged to new data.
+Sensitivity and lead time are scored per patient over all visits before
+diagnosis. Specificity is scored per visit. The threshold is set on the
+training controls and applied unchanged to new data.
+
+`evaluate()` returns these columns:
+
+| Column | Meaning |
+|--------|---------|
+| `sensitivity` | share of cases detected |
+| `lead_time` | median lead time in years among detected cases |
+| `realized_specificity` | per-visit specificity on the new data |
+| `subject_specificity` | share of control subjects that are never flagged |
+| `mean_lead_all` | mean lead time in years over all cases (a missed case counts as zero) |
+| `early_1y`, `early_2y` | share of all cases detected at least 1 or 2 years before diagnosis |
+| `auc` | subject-level AUC |
+
+`evaluate(level = "subject")` sets the threshold for per-subject specificity
+instead of per-visit specificity.
 
 ## Shiny app
 
@@ -113,16 +130,16 @@ A point-and-click interface to the same engine ships with the package:
 iPEB::run_app()
 ```
 
-It exposes the objective, operating specificity, slope and innovation switches,
-covariates, optional feature selection, and evaluation specificities, and runs
-`ipeb()`/`evaluate()` under the hood.
+It offers the objective, the sensitivity floor, the specificity, the slope and
+innovation options, covariates, feature selection and the evaluation
+specificities. It runs `ipeb()` and `evaluate()`.
 
 For users without R, the same app is hosted at
 **https://bitansa.github.io/iPEB/**. It is built with
 [shinylive](https://posit-dev.github.io/r-shinylive/), which compiles the app to
-WebAssembly: R runs in the visitor's browser rather than on a server, so uploaded
-data never leaves their machine. The first load downloads the R runtime and takes
-roughly 30-60 seconds; subsequent visits are cached and fast.
+WebAssembly. R runs in the visitor's browser and not on a server, so uploaded
+data never leave their machine. The first load downloads the R runtime and takes
+roughly 30-60 seconds. Later visits are cached and fast.
 
 ## Data format
 

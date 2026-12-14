@@ -7,23 +7,23 @@
 run_app(...)
 }
 \arguments{
-\item{...}{Additional arguments passed to \code{\link[shiny]{runApp}} (for
-example \code{launch.browser} or \code{port}).}
+\item{...}{Additional arguments passed to \code{\link[shiny]{runApp}}, for
+example \code{launch.browser} or \code{port}.}
 }
 \value{
-Invisibly \code{NULL}; called for the side effect of launching the app.
+\code{NULL}, invisibly. The function is called to launch the app.
 }
 \description{
-Opens the companion Shiny application bundled with the package. The app lets
-you load the built-in synthetic example (or upload a long-format CSV), choose
-the objective, operating specificity, windowing, layer options and feature
-selection, then fit \code{\link{ipeb}} and view the marker weights and the
-held-out evaluation interactively.
+Opens the Shiny app that ships with the package. In the app you can load
+the built-in example or upload a long-format CSV file. You can then choose
+the objective, the specificity, the detection window, the layer options and
+feature selection. The app fits \code{\link{ipeb}} and shows the marker
+weights and the evaluation on held-out subjects.
 }
 \details{
-The app requires the \pkg{shiny} package (a suggested dependency); install it
-with \code{install.packages("shiny")} if needed. A hosted, browser-based
-version for users without R will be linked from the package README once deployed.
+The app needs the \pkg{shiny} package. Install it with
+\code{install.packages("shiny")}. A hosted version that runs in the browser
+is linked from the package README.
 }
 \examples{
 if (interactive()) {
