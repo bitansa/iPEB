@@ -12,3 +12,4 @@
 ^\.Rbuildignore$
 ^\.Rhistory$
 ^\.DS_Store$
+^CRAN-SUBMISSION$
