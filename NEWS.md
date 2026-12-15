@@ -1,5 +1,11 @@
-# iPEB 0.1.1.9000 (development version)
+# iPEB 0.2.0
 
+* `ipeb()` now checks `window`, `n_markers` and `validation_frac` and stops
+  with a clear message when one is not valid.
+* The unused forward and best-subset selection code is removed. Selection was
+  and is backward only. The package no longer imports `utils`.
+* The Shiny app gains a choice of per-visit or per-subject specificity and a
+  seed, and it labels the columns of the evaluation table.
 * The `"combined"` objective is removed. The threshold is reset to the target
   specificity for every candidate weight vector, so its referral term was
   constant. It was the lead-time objective with a different weight on lead

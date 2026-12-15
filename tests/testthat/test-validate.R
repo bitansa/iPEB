@@ -38,3 +38,28 @@ test_that("sens_floor outside [0, 1] is rejected", {
   expect_error(ipeb(ipeb_example, markers = "m1", objective = "leadtime",
                     sens_floor = 1.2), "sens_floor")
 })
+
+test_that("invalid window, n_markers and validation_frac are rejected", {
+  data(ipeb_example)
+  expect_error(ipeb(ipeb_example, markers = "m1", window = 0), "window")
+  expect_error(ipeb(ipeb_example, markers = "m1", n_markers = 0), "n_markers")
+  expect_error(ipeb(ipeb_example, markers = "m1", validation_frac = 1),
+               "validation_frac")
+  expect_error(ipeb(ipeb_example, markers = "m1", objective = "leadtime",
+                    sens_floor = NA), "sens_floor")
+})
+
+test_that("evaluate can use its own detection window", {
+  skip_on_cran()
+  data(ipeb_example)
+  tr <- subset(ipeb_example, split == "train")
+  te <- subset(ipeb_example, split == "test")
+  fit <- ipeb(tr, markers = c("m1", "m2"), objective = "sensitivity",
+              innovation = "iid", slope = "off", seed = 1)
+  all_visits <- evaluate(fit, te, specificities = 0.90)
+  last_year <- evaluate(fit, te, specificities = 0.90, window = 12)
+  expect_equal(nrow(last_year), 1L)
+  # A shorter window can only remove detections.
+  expect_lte(last_year$sensitivity, all_visits$sensitivity + 1e-12)
+  expect_error(evaluate(fit, te, specificities = 0.90, window = 0), "window")
+})

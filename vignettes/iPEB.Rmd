@@ -41,8 +41,9 @@ test  <- subset(ipeb_example, split == "test")
 
 `ipeb()` fits on the training data. Here we optimize sensitivity at 95%
 specificity. We use i.i.d. innovations and no random slope to keep this
-vignette fast. The defaults `innovation = "auto"` and `slope = "auto"` choose
-gap-aware AR(1)/OU innovations and a slope when the data support them.
+vignette fast. The default `innovation = "auto"` uses residuals that are
+correlated over time (AR(1)/OU). The default `slope = "auto"` adds a random
+slope when the median number of visits per subject is at least five.
 
 ```{r}
 fit <- ipeb(train, markers = c("m1", "m2", "m3"),

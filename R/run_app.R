@@ -2,9 +2,10 @@
 #'
 #' Opens the Shiny app that ships with the package. In the app you can load
 #' the built-in example or upload a long-format CSV file. You can then choose
-#' the objective, the specificity, the detection window, the layer options and
-#' feature selection. The app fits \code{\link{ipeb}} and shows the marker
-#' weights and the evaluation on held-out subjects.
+#' the objective, the sensitivity floor, the specificity, the detection windows
+#' for fitting and for evaluation, the layer options and feature selection.
+#' The app fits \code{\link{ipeb}} and shows the marker weights and the
+#' evaluation on held-out subjects.
 #'
 #' The app needs the \pkg{shiny} package. Install it with
 #' \code{install.packages("shiny")}. A hosted version that runs in the browser

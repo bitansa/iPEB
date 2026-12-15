@@ -35,4 +35,3 @@ importFrom(stats,
   quantile,
   var
 )
-importFrom(utils,combn)

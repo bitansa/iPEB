@@ -8,10 +8,10 @@
 #     The floor is `sens_floor` times the validation sensitivity of the
 #     full panel under the sensitivity objective.
 #
-# `direction` can be "forward", "backward" or "best".
-#   forward   Start empty and add one marker at a time.
-#   backward  Start with all markers and drop one at a time.
-#   best      Try every subset. Only for small panels.
+# Selection is backward. It starts with all markers and drops one at a time.
+# With `max_keep` it stops at that panel size.
+# Without it, it drops markers while the validation score does not fall.
+# `direction` is passed by ipeb(). Only backward selection exists.
 .select_markers <- function(dat, train_ids, marker_cols, objective, cov_cols,
                             alpha, window, use_slope, ar1, time_col, ttd_col,
                             val_frac, sens_floor = 0.90, direction, tol = 0,
@@ -63,17 +63,6 @@
     if (is.finite(v)) v else -Inf
   }
 
-  forward <- function() {
-    chosen <- character(0); pool <- marker_cols; best <- -Inf
-    while (length(pool) > 0L) {
-      sc <- vapply(pool, function(m) val_obj(c(chosen, m)), numeric(1))
-      j <- which.max(sc)
-      if (sc[j] > best + tol) {
-        chosen <- c(chosen, pool[j]); pool <- pool[-j]; best <- sc[j]
-      } else break
-    }
-    if (length(chosen) == 0L) marker_cols else chosen
-  }
   backward <- function() {
     chosen <- marker_cols; best <- val_obj(chosen)
     while (length(chosen) > 1L) {
@@ -85,16 +74,5 @@
     }
     chosen
   }
-  bestsub <- function() {
-    ns <- length(marker_cols)
-    if (2^ns - 1 > 1023) {
-      warning("Too many markers for best-subset (more than 10). Using forward selection.")
-      return(forward())
-    }
-    subs <- unlist(lapply(seq_len(ns), function(k) utils::combn(marker_cols, k, simplify = FALSE)),
-                   recursive = FALSE)
-    sc <- vapply(subs, val_obj, numeric(1))
-    subs[[which.max(sc)]]
-  }
-  switch(direction, forward = forward(), backward = backward(), best = bestsub())
+  backward()
 }

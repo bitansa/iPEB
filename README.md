@@ -102,8 +102,10 @@ passing that composite as a single marker.
 | `innovation` | `"auto"`/`"ar1"` (gap-scaled AR(1)/OU) or `"iid"` |
 | `covariates` | columns to adjust for |
 | `select`, `n_markers` | optional feature selection to a target panel size |
+| `validation_frac` | share of training subjects used to choose the variant and to select markers (default `0.25`) |
+| `seed` | makes the random validation split, and so the fit, reproducible |
 
-Sensitivity and lead time are scored per patient over all visits before
+Sensitivity and lead time are scored per subject over all visits before
 diagnosis. Specificity is scored per visit. The threshold is set on the
 training controls and applied unchanged to new data.
 
@@ -111,6 +113,7 @@ training controls and applied unchanged to new data.
 
 | Column | Meaning |
 |--------|---------|
+| `specificity` | target specificity, per visit or per subject (see `level`) |
 | `sensitivity` | share of cases detected |
 | `lead_time` | median lead time in years among detected cases |
 | `realized_specificity` | per-visit specificity on the new data |
@@ -130,9 +133,10 @@ A point-and-click interface to the same engine ships with the package:
 iPEB::run_app()
 ```
 
-It offers the objective, the sensitivity floor, the specificity, the slope and
-innovation options, covariates, feature selection and the evaluation
-specificities. It runs `ipeb()` and `evaluate()`.
+It offers the objective, the sensitivity floor, the specificity, the detection
+windows for fitting and for evaluation, the slope and residual options,
+covariates, feature selection, the evaluation specificities, and per-visit or
+per-subject specificity. It runs `ipeb()` and `evaluate()`.
 
 For users without R, the same app is hosted at
 **https://bitansa.github.io/iPEB/**. It is built with

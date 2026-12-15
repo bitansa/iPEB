@@ -14,8 +14,8 @@ suppressMessages({
   library(iPEB)
   library(parallel)
 })
-if (utils::packageVersion("iPEB") < "0.1.1.9000") {
-  stop("These scripts need iPEB 0.1.1.9000 or later. Install the revision branch.")
+if (utils::packageVersion("iPEB") < "0.2.0") {
+  stop("These scripts need iPEB 0.2.0 or later. Install it from CRAN or from GitHub.")
 }
 
 # Random numbers that give the same result in serial and parallel runs.

@@ -55,7 +55,10 @@
 #'   default is \code{0.95}.
 #' @param window Optional detection window in months. Only visits inside this
 #'   window before diagnosis count as detections. The default, \code{Inf}, uses
-#'   all visits before diagnosis.
+#'   all visits before diagnosis. The window is used in the lead-time search,
+#'   in the choice of variant and in marker selection. The closed-form weights
+#'   of the sensitivity objective do not depend on it. \code{evaluate()} can
+#'   use a different window.
 #' @param slope Random slope in the layer. \code{"auto"} (default) turns it on
 #'   when the median number of visits per subject is at least five.
 #'   \code{"on"} and \code{"off"} force the choice.
@@ -69,7 +72,9 @@
 #' @param validation_frac Fraction of training subjects held out as a
 #'   validation part. It is used to select markers and to choose between the
 #'   scalar and the multivariate variant. The variant with the better
-#'   validation value of the objective is kept. The default is \code{0.25}.
+#'   validation value of the objective is kept. Under the lead-time objective
+#'   a variant must also keep \code{sens_floor} times the higher validation
+#'   sensitivity of the two variants. The default is \code{0.25}.
 #' @param seed Optional single number. \code{ipeb()} draws a random validation
 #'   split, so two calls on the same data can give slightly different weights.
 #'   A \code{seed} makes the fit reproducible. The default \code{NULL} does not
@@ -79,7 +84,8 @@
 #'   weights must keep on the training data. The default is \code{0.90}. A
 #'   value of \code{1} allows no loss of sensitivity. A value of \code{0}
 #'   removes the constraint. The constraint holds on the training data and is
-#'   not guaranteed on new data.
+#'   not guaranteed on new data. The same fraction is used on the validation
+#'   part when markers are selected and when the variant is chosen.
 #'
 #' @return An object of class \code{"ipeb"}. It is a list with the fitted
 #'   weights, the selected markers, the chosen variant, the layer parameters,
@@ -118,6 +124,14 @@ ipeb <- function(data, markers, id = "id", case = "case", time = "time",
   if (!is.numeric(sens_floor) || length(sens_floor) != 1L || is.na(sens_floor) ||
       sens_floor < 0 || sens_floor > 1)
     stop("`sens_floor` must be a single number between 0 and 1.", call. = FALSE)
+  if (!is.numeric(window) || length(window) != 1L || is.na(window) || window <= 0)
+    stop("`window` must be a positive number of months (or Inf).", call. = FALSE)
+  if (!is.null(n_markers) && (!is.numeric(n_markers) || length(n_markers) != 1L ||
+                              is.na(n_markers) || n_markers < 1))
+    stop("`n_markers` must be a single number of at least 1, or NULL.", call. = FALSE)
+  if (!is.numeric(validation_frac) || length(validation_frac) != 1L ||
+      is.na(validation_frac) || validation_frac <= 0 || validation_frac >= 1)
+    stop("`validation_frac` must be strictly between 0 and 1.", call. = FALSE)
 
   # The fit draws a random validation split of the training subjects.
   # A `seed` makes the fit reproducible.

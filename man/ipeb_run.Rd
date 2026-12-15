@@ -55,7 +55,10 @@ default is \code{0.95}.}
 
 \item{window}{Optional detection window in months. Only visits inside this
 window before diagnosis count as detections. The default, \code{Inf}, uses
-all visits before diagnosis.}
+all visits before diagnosis. The window is used in the lead-time search,
+in the choice of variant and in marker selection. The closed-form weights
+of the sensitivity objective do not depend on it. \code{evaluate()} can
+use a different window.}
 
 \item{slope}{Random slope in the layer. \code{"auto"} (default) turns it on
 when the median number of visits per subject is at least five.
@@ -74,7 +77,9 @@ not \code{"none"}.}
 \item{validation_frac}{Fraction of training subjects held out as a
 validation part. It is used to select markers and to choose between the
 scalar and the multivariate variant. The variant with the better
-validation value of the objective is kept. The default is \code{0.25}.}
+validation value of the objective is kept. Under the lead-time objective
+a variant must also keep \code{sens_floor} times the higher validation
+sensitivity of the two variants. The default is \code{0.25}.}
 
 \item{specificities}{Numeric vector of target specificities for the
 evaluation. The default is \code{alpha}.}
@@ -92,7 +97,8 @@ fraction of the sensitivity-objective sensitivity that the lead-time
 weights must keep on the training data. The default is \code{0.90}. A
 value of \code{1} allows no loss of sensitivity. A value of \code{0}
 removes the constraint. The constraint holds on the training data and is
-not guaranteed on new data.}
+not guaranteed on new data. The same fraction is used on the validation
+part when markers are selected and when the variant is chosen.}
 
 \item{level}{Unit of the target specificity in the evaluation,
 \code{"visit"} (default) or \code{"subject"}. See \code{\link{evaluate}}.}

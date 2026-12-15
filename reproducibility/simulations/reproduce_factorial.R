@@ -210,12 +210,19 @@ for (P in c(5, 10)) {
                corr = g$corr, misspec = g$misspec, W0_months = W0_MONTHS)
     tag <- sprintf("p=%d corr=%s spar=%.1f misspec=%s", P, g$corr, g$spar, g$misspec)
     # Each finished cell is saved. A restart skips the cells that are done.
-    cell_file <- out_file(sprintf("factorial_cell_%s.rds", gsub("[^A-Za-z0-9]+", "_", tag)))
+    # The file name holds the settings, so a run with other settings starts fresh.
+    # The file is written under a temporary name first, so a stopped run
+    # cannot leave a broken file.
+    cell_file <- out_file(sprintf("factorial_cell_%s_R%s_spec%s_floor%s.rds",
+                                  gsub("[^A-Za-z0-9]+", "_", tag),
+                                  format(R_MC), format(SPEC), format(SENS_FLOOR)))
     if (file.exists(cell_file)) {
       arr <- readRDS(cell_file)
     } else {
       arr <- run_cell(R_MC, ga, MK, SPEC, ar1 = (g$misspec == "ar1"), use_slope = TRUE)
-      saveRDS(arr, cell_file)
+      tmp_file <- paste0(cell_file, ".tmp")
+      saveRDS(arr, tmp_file)
+      file.rename(tmp_file, cell_file)
     }
 
     long <- as.data.frame.table(arr, responseName = "value", stringsAsFactors = FALSE)

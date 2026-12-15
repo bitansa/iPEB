@@ -6,7 +6,7 @@
 # next to app.R and sourced directly, rather than installed as a package. This
 # matters because shinylive can only install packages that exist as WebAssembly
 # binaries at https://repo.r-wasm.org, and that repository mirrors CRAN on its
-# own schedule. Sourcing the files needs only 'shiny' from there; every iPEB
+# own schedule. Sourcing the files needs only 'shiny' from there. Every iPEB
 # call into nlme is already namespace-qualified (nlme::), and nlme ships with R.
 #
 # One-time setup in the repository (see README-shinylive.md):
@@ -28,7 +28,7 @@ permissions:
   pages: write
   id-token: write
 
-# Never run two deploys at once; let a newer push cancel an in-flight one.
+# Never run two deploys at once. A newer push cancels the one that is running.
 concurrency:
   group: pages
   cancel-in-progress: true

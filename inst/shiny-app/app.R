@@ -22,22 +22,29 @@ ui <- fluidPage(
         c("Sensitivity" = "sensitivity", "Lead time" = "leadtime")),
       conditionalPanel("input.objective == 'leadtime'",
         sliderInput("sens_floor",
-          "Sensitivity floor (fraction of sensitivity-objective sensitivity)",
+          "Sensitivity floor (share of the sensitivity reached by the sensitivity objective that must be kept)",
           0, 1, 0.90, 0.05)),
-      sliderInput("alpha", "Operating specificity (alpha, for fitting)",
+      sliderInput("alpha", "Per-visit specificity used for fitting (alpha)",
         0.5, 0.99, 0.95, 0.01),
       numericInput("window_train", "Training window in months (blank = all visits)",
         value = NA, min = 1),
       selectInput("slope", "Random slope", c("auto", "on", "off")),
-      selectInput("innovation", "Innovations", c("auto", "ar1", "iid")),
+      selectInput("innovation", "Residual model",
+        c("auto (correlated over time)" = "auto",
+          "ar1 (correlated over time, AR(1)/OU)" = "ar1",
+          "iid (independent)" = "iid")),
       selectInput("select", "Feature selection", c("none", "backward")),
       conditionalPanel("input.select != 'none'",
-        numericInput("n_markers", "Number of markers to keep (blank = drop markers while the score does not fall)",
+        numericInput("n_markers", "Number of markers to keep (blank = drop markers while the validation score does not fall)",
           value = NA, min = 1)),
       textInput("specs", "Evaluation specificities (comma-separated)",
         "0.90, 0.95, 0.99"),
       numericInput("window_eval", "Evaluation window in months (blank = same as training)",
         value = NA, min = 1),
+      selectInput("level", "Specificity is set",
+        c("per visit" = "visit", "per subject" = "subject")),
+      numericInput("seed", "Seed (blank = a new random split each time)",
+        value = 1, min = 0),
       actionButton("run", "Fit and evaluate", class = "btn-primary")
     ),
     mainPanel(
@@ -98,6 +105,8 @@ server <- function(input, output, session) {
   fit_res <- eventReactive(input$run, {
     df <- raw()
     validate(need(length(input$markers) >= 1, "Select at least one marker."))
+    # A seed makes the random splits, and so the result, repeatable.
+    if (!is.null(input$seed) && !is.na(input$seed)) set.seed(input$seed)
     if ("split" %in% names(df)) {
       tr <- df[df$split == "train", , drop = FALSE]
       te <- df[df$split == "test", , drop = FALSE]
@@ -109,6 +118,8 @@ server <- function(input, output, session) {
     }
     specs <- as.numeric(strsplit(input$specs, ",")[[1]])
     specs <- specs[is.finite(specs) & specs > 0 & specs < 1]
+    validate(need(length(specs) >= 1,
+                  "Enter at least one evaluation specificity between 0 and 1."))
     wtr <- if (is.null(input$window_train) || is.na(input$window_train)) Inf else input$window_train
     wev <- if (is.null(input$window_eval) || is.na(input$window_eval)) NULL else input$window_eval
     nm  <- if (is.null(input$n_markers) || is.na(input$n_markers)) NULL else input$n_markers
@@ -119,7 +130,12 @@ server <- function(input, output, session) {
                 sens_floor = if (is.null(input$sens_floor)) 0.90 else input$sens_floor,
                 slope = input$slope, innovation = input$innovation,
                 select = input$select, n_markers = nm)
-    list(fit = fit, eval = evaluate(fit, te, specificities = specs, window = wev))
+    ev <- evaluate(fit, te, specificities = specs, window = wev, level = input$level)
+    names(ev) <- c("Target specificity", "Sensitivity", "Median lead (years)",
+                   "Per-visit specificity", "AUC (per subject)",
+                   "Per-subject specificity", "Mean lead, all cases (years)",
+                   "Detected 1+ year early", "Detected 2+ years early")
+    list(fit = fit, eval = ev)
   })
 
   output$summary <- renderPrint(print(fit_res()$fit))

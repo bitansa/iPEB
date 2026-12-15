@@ -1,10 +1,16 @@
 # Scenario 4: uneven visit spacing.
 #
-# This is Scenario 3 on an uneven visit schedule. The gap between visits is
-# 3 months, 6 months, 1 year or 2 years, drawn at random. Healthy subjects
-# drift over time. Their noise is correlated over time, less so for longer
-# gaps. A rule that ignores the gap reads long gaps as signal. Cases and controls have the same schedule, so the spacing
-# itself says nothing about case status. iPEB uses the sensitivity objective.
+# This is the model of Scenario 3 on an uneven visit schedule. The gap between
+# visits is 3 months, 6 months, 1 year or 2 years, drawn at random. So the
+# follow-up is also longer than in Scenario 3. Healthy subjects drift over
+# time. Their noise is correlated over time, less so for longer gaps. The
+# correlation is 0.6 at a gap of one year. A rule that ignores the gap reads
+# long gaps as signal. Cases and controls draw their schedules in the same
+# way, so the spacing itself says nothing about case status. iPEB uses the
+# sensitivity objective.
+#
+# The fixed panel of PEB is a logistic regression on the last visit of all
+# subjects of the cohort. This can only help PEB.
 #
 # Methods compared.
 #   Logistic (current)            logistic regression on the current values

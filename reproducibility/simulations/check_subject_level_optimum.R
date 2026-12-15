@@ -9,7 +9,8 @@
 # direction can be tried. The script tries 720 directions (every half
 # degree) and the closed form itself. It keeps the one with the highest
 # subject-level sensitivity on the training data. If several tie, the one
-# closest to the closed form is kept. Both sets of weights are then scored on the test data.
+# closest to the closed form is kept. Both sets of weights are then scored on
+# the test data.
 #
 # The check uses the scalar layer and the settings of Scenarios 1, 2 and 3.
 #

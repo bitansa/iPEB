@@ -1,7 +1,7 @@
 # Reproducibility
 
 Scripts that reproduce the analyses in the iPEB paper with the package. They
-are not part of the CRAN package. The scripts need iPEB 0.1.1.9000 or later.
+are not part of the CRAN package. The scripts need iPEB 0.2.0 or later.
 Install it from this repository:
 
 ```r
@@ -27,7 +27,8 @@ The check script writes `check_subject_level_per_cohort.csv` and
 `check_subject_level_summary.csv`.
 
 The files `reproduce_*_means.csv` and `reproduce_factorial_*_by_cell.csv` in
-`simulations/` are the results of version 0.1.1. The scripts read them to
+`simulations/` are the results of version 0.1.1. The scripts read the
+`reproduce_*_means.csv` files and `reproduce_factorial_SensW_by_cell.csv` to
 check that the methods that did not change still give the same numbers.
 
 | Script | What it shows |
@@ -36,7 +37,7 @@ check that the methods that did not change still give the same numbers.
 | `reproduce_S2.R` | Scenario 2. One marker rises early and one rises late. Both objectives. |
 | `reproduce_S3.R` | Scenario 3. Drift over time and serial correlation. Value of the layer. |
 | `reproduce_S4.R` | Scenario 4. Uneven visit spacing. Value of using the gaps. |
-| `reproduce_factorial.R` | The 48-cell factorial study. This is the long run. Each finished cell is saved, so a stopped run continues where it left off. |
+| `reproduce_factorial.R` | The 48-cell factorial study. This is the long run. Each finished cell is saved in `results/factorial_cell_*.rds`, so a stopped run continues where it left off. Delete these files to start over. |
 | `check_subject_level_optimum.R` | Compares the closed-form weights with a direct search on subject-level sensitivity. |
 
 ```r
@@ -94,7 +95,7 @@ In a simulation the day when the markers start to rise is known. A visit
 before that day can only be above the threshold by chance. The last three
 measures count only visits after that day. `Early1` is reported for Scenario 2
 only, because in the other scenarios the markers start to rise one year before
-diagnosis. In the lung data that day is not known, so every visit before
+diagnosis. `Early2` is zero in every scenario for the same reason. In the lung data that day is not known, so every visit before
 diagnosis counts.
 
 ## Lung cohort

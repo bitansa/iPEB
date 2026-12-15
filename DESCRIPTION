@@ -1,7 +1,7 @@
 Package: iPEB
 Type: Package
 Title: Improved Parametric Empirical Bayes for Longitudinal Biomarker Analysis
-Version: 0.1.1.9000
+Version: 0.2.0
 Authors@R: c(
     person("Bitan", "Sarkar", email = "bitansarkar010899@gmail.com",
            role = c("aut", "cre", "cph"), comment = c(ORCID = "0009-0000-5178-5934")),
@@ -24,12 +24,13 @@ Description: Extends parametric empirical Bayes (PEB) for longitudinal
     selection and a choice of scalar or multivariate combiner. Functions for
     fitting, prediction, and evaluation (sensitivity, lead time, and per-visit
     and per-subject specificity at chosen operating points) are provided.
-    A manuscript describing the method is in preparation.
+    The method is described in Sarkar et al. (2026)
+    <doi:10.48550/arXiv.2609.08225>.
 License: MIT + file LICENSE
 Encoding: UTF-8
 LazyData: true
 Depends: R (>= 4.0.0)
-Imports: nlme, stats, graphics, utils
+Imports: nlme, stats, graphics
 Suggests: testthat (>= 3.0.0), knitr, rmarkdown, shiny
 VignetteBuilder: knitr
 URL: https://github.com/bitansa/iPEB

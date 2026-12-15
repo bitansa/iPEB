@@ -17,8 +17,8 @@ usage limit.
 3. Push to `main`, or run the workflow manually from the **Actions** tab
    (`shinylive` -> **Run workflow**).
 
-The first successful run publishes the site; later pushes that touch
-`inst/shiny-app/`, `R/`, or `DESCRIPTION` refresh it automatically.
+The first successful run publishes the site. Later pushes that touch
+`inst/shiny-app/`, `R/` or `data/` refresh it automatically.
 
 ## Why the app is assembled instead of installed
 
@@ -33,9 +33,9 @@ The workflow therefore assembles a **self-contained** app rather than relying on
 that repository:
 
 - the package's `R/*.R` sources are copied to `_app/ipeb-R/` and sourced
-  directly by `app.R` (replacing `library(iPEB)`);
+  directly by `app.R` (replacing `library(iPEB)`).
 - `data/ipeb_example.rda` is copied next to the app and loaded with `load()`
-  (replacing the `data()` call);
+  (replacing the `data()` call).
 - `R/run_app.R` is skipped, since it exists only to launch this same app.
 
 This works because iPEB is pure R (`NeedsCompilation: no`) and every call it
@@ -61,5 +61,5 @@ shinylive::export(appdir = "_app", destdir = "_site")
 httpuv::runStaticServer("_site")   # opens the exported app in a browser
 ```
 
-Delete `_app/` and `_site/` afterwards; both are build output and neither is
+Delete `_app/` and `_site/` afterwards. Both are build output and neither is
 tracked.
