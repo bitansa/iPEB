@@ -3,15 +3,16 @@ print.ipeb <- function(x, ...) {
   variant <- if (x$variant == "scalar") "scalar (iPEB-S)" else "multivariate (iPEB-M)"
   win <- if (is.infinite(x$window)) "whole trajectory" else paste(x$window, "months")
   layer <- paste0(if (x$slope) "random slope" else "intercept only", ", ",
-                  if (x$ar1) "AR(1)/OU innovations" else "i.i.d. innovations")
+                  if (x$ar1) "residuals correlated over time (AR(1)/OU)"
+                  else "independent residuals")
   cat("iPEB model\n")
   cat("  Objective:          ", x$objective, "\n", sep = "")
   if (identical(x$objective, "leadtime") && !is.null(x$sens_floor) &&
       is.finite(x$sens_floor))
     cat("  Sensitivity floor:  ", x$sens_floor,
-        " x sensitivity-objective sensitivity\n", sep = "")
-  cat("  Combiner:           ", variant, "\n", sep = "")
-  cat("  Operating spec (a): ", x$alpha, "\n", sep = "")
+        " of the sensitivity under the sensitivity objective\n", sep = "")
+  cat("  Variant:            ", variant, "\n", sep = "")
+  cat("  Specificity:        ", x$alpha, " per visit (alpha)\n", sep = "")
   cat("  Detection window:   ", win, "\n", sep = "")
   cat("  Layer:              ", layer, "\n", sep = "")
   if (length(x$covariates)) cat("  Covariates:         ", paste(x$covariates, collapse = ", "), "\n", sep = "")

@@ -1,5 +1,7 @@
 # iPEB 0.2.0
 
+* `print()` for a fitted model uses the same words as the documentation:
+  variant, specificity per visit, and residual model.
 * `ipeb()` now checks `window`, `n_markers` and `validation_frac` and stops
   with a clear message when one is not valid.
 * The unused forward and best-subset selection code is removed. Selection was
